@@ -1,0 +1,18 @@
+bin/
+obj/
+.vs/
+*.user
+node_modules/
+backend/SchoolErp.Api/wwwroot/
+appsettings.*.local.json
+uploads/
+backend/SchoolErp.Api/appsettings.Production.json
+deploy/out/
+
+# AMC signing key: vendor only
+vendor-only/
+*.pem
+
+# local tools
+.claude/settings.local.json
+*.log

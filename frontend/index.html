@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>School ERP</title>
+    <script>
+      // Apply the saved look (mode, accent, sidebar) before the page draws, so it does not flash. See src/theme.jsx.
+      (function () {
+        try {
+          var p = JSON.parse(localStorage.getItem('erp.ui') || '{}');
+          var mode = p.mode || 'system';
+          var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var d = document.documentElement;
+          d.setAttribute('data-theme', dark ? 'dark' : 'light');
+          d.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
+          d.setAttribute('data-sidebar', p.sidebar || 'dark');
+          d.setAttribute('data-density', p.density || 'comfortable');
+          if (p.accent) d.style.setProperty('--primary', p.accent);
+        } catch (e) { /* storage blocked: defaults */ }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

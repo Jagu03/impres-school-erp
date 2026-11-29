@@ -1,0 +1,20 @@
+/* Sample alumni for testing and demonstration. Invented people; example.com addresses. Safe to run again.
+   sqlcmd -S <server> -E -I -d SchoolErp_SCH00001 -i Seed-AlumniDemo.sql
+   Remove:  DELETE FROM SchoolAcad.StudentAlumni WHERE Remarks = N'Sample data'  */
+SET NOCOUNT ON;
+DECLARE @U SMALLINT = (SELECT TOP 1 U.UserId FROM HR.Users U INNER JOIN HR.RoleMaster R ON R.RoleId = U.RoleId WHERE R.RoleName = N'Admin' ORDER BY U.UserId);
+INSERT INTO SchoolAcad.StudentAlumni (StudentName, RollNo, AdmissionNo, LastClass, PassedOutYear, CollegeName, Course, HigherEducation, Skills, Email, MobileNo, LinkedInUrl, InstagramUrl, FacebookUrl,
+    OtherProfileUrl, Achievements, IsEmployed, Employer, JobTitle, WorkLocation, Remarks, IsActive, CreatedUserId, LoginId)
+SELECT V.*, N'Sample data', 1, @U, 0
+FROM (VALUES
+ (N'Sample - Aishwarya M',  4, N'ALM2016-0004', N'Class 12 - A', 2016, N'Sample Engineering College, Coimbatore', N'B.E. Computer Science', N'M.S. Data Science (2022)', N'Python, Machine Learning, SQL', N'aishwarya.alumni@example.com', N'9000000001', N'https://example.com/in/aishwarya', NULL, NULL, N'https://example.com/aishwarya', N'State 3rd rank in Mathematics; university gold medal', 1, N'Example Analytics Ltd', N'Data Scientist', N'Bengaluru'),
+ (N'Sample - Karthik R',   11, N'ALM2017-0011', N'Class 12 - A', 2017, N'Sample Medical College, Chennai', N'MBBS', N'MD General Medicine (pursuing)', N'Patient care, Research', N'karthik.alumni@example.com', N'9000000002', N'https://example.com/in/karthik', NULL, N'https://example.com/fb/karthik', NULL, N'Best outgoing student 2017', 1, N'Example City Hospital', N'Resident Doctor', N'Chennai'),
+ (N'Sample - Divya S',      7, N'ALM2018-0007', N'Class 12 - B', 2018, N'Sample Arts and Science College, Madurai', N'B.Com', N'Chartered Accountant (2023)', N'Accounting, Taxation, Excel', N'divya.alumni@example.com', N'9000000003', N'https://example.com/in/divya', N'https://example.com/ig/divya', NULL, NULL, N'CA final in first attempt', 1, N'Example & Co', N'Chartered Accountant', N'Madurai'),
+ (N'Sample - Naveen P',    19, N'ALM2019-0019', N'Class 12 - A', 2019, N'Sample Institute of Design', N'B.Des Product Design', NULL, N'Figma, UI design, Photography', N'naveen.alumni@example.com', N'9000000004', N'https://example.com/in/naveen', N'https://example.com/ig/naveen', NULL, N'https://example.com/portfolio/naveen', N'National design contest finalist', 1, N'Example Studios', N'Product Designer', N'Pune'),
+ (N'Sample - Fathima B',    9, N'ALM2020-0009', N'Class 12 - B', 2020, N'Sample Agricultural University', N'B.Sc. Agriculture', N'M.Sc. Agronomy (pursuing)', N'Soil science, Field research', N'fathima.alumni@example.com', N'9000000005', NULL, NULL, N'https://example.com/fb/fathima', NULL, N'Research fellowship 2025', 0, NULL, NULL, NULL),
+ (N'Sample - Joseph A',    15, N'ALM2021-0015', N'Class 12 - A', 2021, N'Sample Law College, Trichy', N'B.A. LL.B.', NULL, N'Debate, Legal writing', N'joseph.alumni@example.com', N'9000000006', N'https://example.com/in/joseph', NULL, NULL, NULL, N'Moot court winner 2024', 0, NULL, NULL, NULL),
+ (N'Sample - Priyanka V',   2, N'ALM2022-0002', N'Class 12 - A', 2022, N'Sample Institute of Technology', N'B.Tech Electronics', NULL, N'Embedded C, Robotics', N'priyanka.alumni@example.com', N'9000000007', N'https://example.com/in/priyanka', N'https://example.com/ig/priyanka', NULL, NULL, N'Inter-college robotics champion', 0, NULL, NULL, NULL),
+ (N'Sample - Harish K',    21, N'ALM2023-0021', N'Class 12 - B', 2023, N'Sample Sports University', N'B.P.Ed.', NULL, N'Athletics, Coaching', N'harish.alumni@example.com', N'9000000008', NULL, N'https://example.com/ig/harish', NULL, NULL, N'State 400 m silver medal', 0, NULL, NULL, NULL)
+) V (StudentName, RollNo, AdmissionNo, LastClass, PassedOutYear, CollegeName, Course, HigherEducation, Skills, Email, MobileNo, L, I, F, O, Achievements, IsEmployed, Employer, JobTitle, WorkLocation)
+WHERE NOT EXISTS (SELECT 1 FROM SchoolAcad.StudentAlumni A WHERE A.AdmissionNo = V.AdmissionNo);
+SELECT COUNT(1) AS SampleAlumni FROM SchoolAcad.StudentAlumni WHERE Remarks = N'Sample data';

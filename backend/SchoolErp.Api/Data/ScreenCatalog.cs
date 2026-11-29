@@ -1,0 +1,163 @@
+using System.Text.Json;
+
+namespace SchoolErp.Api.Data;
+
+/// <summary>
+/// Every screen in the application. Sent to HR.MergeScreenCatalog on every API start, which fills
+/// HR.ScreenMaster and gives default rights to the built-in roles for new screens.
+/// The React app maps ScreenCode to a page; screens with Implemented = false show a "coming soon" page.
+/// </summary>
+public static class ScreenCatalog
+{
+    /// <param name="Teacher">Default Teacher rights: "none", "view" or "full".</param>
+    /// <param name="Student">Default Student rights: "none", "view" or "full".</param>
+    public record Item(string Code, string Name, string Module, bool Implemented, string Teacher = "none", string Student = "none");
+
+    public const string Administration = "Administration";
+    public const string Academic = "Academic Management";
+    public const string StudentMgmt = "Student Management";
+    public const string StaffMgmt = "Staff Management";
+    public const string HostelMgmt = "Hostel Management";
+    public const string TransportMgmt = "Transport Management";
+
+    public static readonly Item[] All =
+    [
+        new("DASHBOARD", "Dashboard", Administration, true, "view", "view"),
+        new("USERS", "User Management", Administration, true),
+        new("SCREEN_RIGHTS", "Screen Rights / Access Control", Administration, true),
+        new("SCHOOL_PROFILE", "School Profile & Logo", Administration, true),
+        new("STAFF_ROLE", "Staff Roles", Administration, true),
+        new("STAFF_PASSWORD", "Staff Password Management", Administration, true),
+        new("USAGE_REPORT", "Application Usage Time", Administration, true),
+        new("API_MONITOR", "API Monitor", Administration, true),
+        new("IP_CONTROL", "IP Control", Administration, true),
+        new("OTP_SECURITY", "OTP Security", Administration, true),
+        new("ACCESS_LOG", "Access Log", Administration, true),
+        new("SUGGESTION", "User Suggestions", Administration, true, "full", "full"),
+        // Admin only by default; give the Principal (or any staff role) View on Screen Rights to let them use it
+        new("ASK_AI", "Ask AI", Administration, true),
+
+        new("ACADEMIC_YEAR", "Academic Year", Academic, true, "view"),
+        new("CLASS", "Class", Academic, true, "view"),
+        new("SECTION", "Section", Academic, true, "view"),
+        new("CLASS_SECTION", "Class-Section Allotment", Academic, true, "view"),
+        new("CLASS_TEACHER", "Class Teacher Assignment", Academic, true, "view"),
+        new("SUBJECT_TYPE", "Subject Type", Academic, true),
+        new("SUBJECT", "Subject", Academic, true, "view"),
+        new("CLASS_SUBJECT", "Class-Subject Allocation", Academic, true, "view"),
+        new("ROOM_TYPE", "Room Type Master", Academic, true),
+        new("ROOM", "Room Master", Academic, true, "view"),
+        new("PERIOD", "Period Master", Academic, true, "view"),
+        new("TEACHER_SUBJECT", "Teacher-Subject Allotment", Academic, true, "view"),
+        new("TIMETABLE", "Timetable Planner", Academic, true, "view", "view"),
+        new("ALT_TIMETABLE", "Alternative Timetable", Academic, true, "view"),
+        new("ATTENDANCE", "Student Attendance", Academic, true, "full"),
+        new("LESSON_PLAN", "Lesson Plan / Notes of Lessons", Academic, true, "full"),
+        new("TEST", "Test Creation", Academic, true, "view"),
+        new("GRADE", "Grade Creation", Academic, true, "view"),
+        new("MARK_SCHEME", "Internal / External Marks", Academic, true, "view"),
+        new("TEST_SCHEDULE", "Test Date Scheduling", Academic, true, "view", "view"),
+        new("RETEST_SCHEDULE", "Re-Test Scheduling", Academic, true, "view", "view"),
+        new("ASSIGNMENT", "Assignment Management", Academic, true, "full", "view"),
+        new("CIRCULAR", "Circular Management", Academic, true, "view", "view"),
+        new("ANNOUNCEMENT", "Announcement Management", Academic, true, "view", "view"),
+        new("MARK_ENTRY", "Mark Entry", Academic, true, "full"),
+        new("MARK_VERIFY", "Mark Verification", Academic, true),
+        new("GRADE_CARD", "Grade Card Generation", Academic, true, "view", "view"),
+        new("FACILITY", "Facility Management", Academic, true),
+        new("ROOM_FACILITY", "Room-Facility Mapping", Academic, true, "view"),
+        new("SUBJECT_COMPONENT", "Subject Component Mapping", Academic, true, "view"),
+        new("ELECTIVE_ALLOCATION", "Elective Subject Allocation", Academic, true, "view"),
+        new("STUDENT_ELECTIVE", "Student Elective Subject Mapping", Academic, true, "view"),
+        new("CALENDAR", "Calendar Management", Academic, true, "view", "view"),
+        new("EVENT", "Event Management", Academic, true, "view", "view"),
+        new("HOMEWORK", "Homework Management", Academic, true, "full", "view"),
+        new("HOMEWORK_SUBMISSION", "Homework Submission", Academic, true, "full", "full"),
+
+        new("STUDENT_APPLICATION", "Student Application Form", StudentMgmt, true),
+        new("STUDENT_ADMISSION", "Student Admission", StudentMgmt, true),
+        new("CLASS_PROMOTION", "Class Promotion", StudentMgmt, true),
+        new("CLASS_DEMOTION", "Class Demotion", StudentMgmt, true),
+        new("STUDENT_DISCONTINUE", "Student Discontinuation", StudentMgmt, true),
+        new("TRANSFER_CERTIFICATE", "Transfer Certificate (TC)", StudentMgmt, true),
+        new("PREVIOUS_SCHOOL", "Previous School Records (mid-year joining)", StudentMgmt, true),
+        new("STUDENT_RECORD", "Student Records", StudentMgmt, true, "view"),
+        new("STUDENT_LEAVE", "Student Leave", StudentMgmt, true, "full", "full"),
+        new("STUDENT_DOCUMENT", "Student Documents", StudentMgmt, true, "view"),
+        new("ROLL_NUMBER", "Roll Number Generation", StudentMgmt, true),
+        new("ID_CARD", "Student ID Cards", StudentMgmt, true, "view"),
+        new("ALUMNI", "Alumni Details", StudentMgmt, true, "view"),
+        new("DOCUMENT_TYPE", "Document Type Master", StudentMgmt, true),
+        new("MY_PROFILE", "My Profile", StudentMgmt, true, "none", "view"),
+
+        new("STAFF", "Staff Details", StaffMgmt, true),
+        new("STAFF_PROFILE", "Staff Profile", StaffMgmt, true, "view"),
+        new("STAFF_ATTENDANCE", "Staff Attendance", StaffMgmt, true, "view"),
+        new("LEAVE", "Leave Request", StaffMgmt, true, "full"),
+        new("LEAVE_APPROVAL", "Leave Approval", StaffMgmt, true),
+        new("LEAVE_TYPE", "Leave Types", StaffMgmt, true),
+        new("LETTER_TEMPLATE", "Joining Letter Templates", StaffMgmt, true),
+
+        new("CERTIFICATE", "Certificates", StudentMgmt, true),
+
+        // Hostel Management (phase 1). Admin by default; give the Hostel Admin / Warden roles rights in Screen Rights.
+        new("HOSTEL_DASHBOARD", "Hostel Dashboard", HostelMgmt, true),
+        new("HOSTEL", "Hostel Master", HostelMgmt, true),
+        new("HOSTEL_ROOM_TYPE", "Hostel Room Types", HostelMgmt, true),
+        new("HOSTEL_ROOM", "Hostel Rooms", HostelMgmt, true),
+        new("HOSTEL_ALLOCATION", "Student Room Allocation", HostelMgmt, true),
+        new("HOSTEL_STUDENTS", "Hostel Students", HostelMgmt, true),
+        new("HOSTEL_BEDS", "Bed Availability", HostelMgmt, true),
+        // phase 2: wardens and hostel staff. Leave approval: give it only to the Hostel Admin role.
+        new("HOSTEL_SHIFT", "Warden Shifts", HostelMgmt, true),
+        new("HOSTEL_WARDEN", "Wardens & Hostel Staff", HostelMgmt, true),
+        new("HOSTEL_STAFF_ATTENDANCE", "Hostel Staff Attendance", HostelMgmt, true),
+        new("HOSTEL_WARDEN_LEAVE", "Warden Leave Request", HostelMgmt, true),
+        new("HOSTEL_LEAVE_APPROVAL", "Warden Leave Approval", HostelMgmt, true),
+        new("HOSTEL_DUTY", "Warden Duty Roster", HostelMgmt, true),
+        // school Admin only: logins with the Warden Admin role (full rights on the hostel screens)
+        new("HOSTEL_WARDEN_ADMIN", "Warden Admin Accounts", HostelMgmt, true),
+        // phase 3: daily operations. Students may raise maintenance requests and hostel leave for themselves (only their own).
+        new("HOSTEL_ATTENDANCE", "Hostel Student Attendance", HostelMgmt, true),
+        new("HOSTEL_STUDENT_LEAVE", "Student Hostel Leave", HostelMgmt, true, "none", "full"),
+        new("HOSTEL_GATE", "Hostel Check-in / Check-out", HostelMgmt, true),
+        new("HOSTEL_VISITOR", "Hostel Visitor Log", HostelMgmt, true),
+        new("HOSTEL_MAINTENANCE", "Hostel Maintenance Requests", HostelMgmt, true, "none", "full"),
+        new("HOSTEL_REPORTS", "Hostel Reports", HostelMgmt, true),
+
+        // Transport Management (phase 1). Admin by default; give a Transport role rights in Screen Rights.
+        new("TRANSPORT_DASHBOARD", "Transport Dashboard", TransportMgmt, true),
+        new("TRANSPORT_ROUTE", "Routes", TransportMgmt, true),
+        new("TRANSPORT_STOP", "Pickup / Drop Points", TransportMgmt, true),
+        new("TRANSPORT_VEHICLE", "Vehicles", TransportMgmt, true),
+        new("TRANSPORT_DRIVER", "Drivers", TransportMgmt, true),
+        new("TRANSPORT_ASSIGNMENT", "Vehicle Assignment", TransportMgmt, true),
+        new("TRANSPORT_STUDENT", "Student Transport", TransportMgmt, true),
+        new("TRANSPORT_SCHEDULE", "Route Schedule", TransportMgmt, true),
+        // phase 2: fuel, vehicle expenses and maintenance, running cost
+        new("TRANSPORT_FUEL", "Fuel & Refuelling", TransportMgmt, true),
+        new("TRANSPORT_EXPENSE", "Vehicle Expenses & Maintenance", TransportMgmt, true),
+        new("TRANSPORT_COST", "Vehicle Running Cost", TransportMgmt, true),
+        // phase 3: driver attendance, leave (entered by the transport office), approval with the substitute driver
+        new("TRANSPORT_DRIVER_ATTENDANCE", "Driver Attendance", TransportMgmt, true),
+        new("TRANSPORT_DRIVER_LEAVE", "Driver Leave", TransportMgmt, true),
+        new("TRANSPORT_LEAVE_APPROVAL", "Driver Leave Approval", TransportMgmt, true),
+        // phase 4: GPS live tracking (OpenStreetMap) and its setup (device keys, pickup point locations, school location)
+        new("TRANSPORT_LIVE_MAP", "Live Vehicle Tracking", TransportMgmt, true),
+        new("TRANSPORT_GPS_SETUP", "GPS Setup", TransportMgmt, true),
+        // GPS from the driver's phone: the "Driver" role (made with the first driver login, GPS Setup > Driver phones) sees only this screen
+        new("TRANSPORT_MY_TRIP", "My Trip (Driver)", TransportMgmt, true),
+    ];
+
+    /// <summary>The catalog as the JSON that HR.MergeScreenCatalog expects.</summary>
+    public static string ToJson() => JsonSerializer.Serialize(All.Select((s, i) => new
+    {
+        ScreenCode = s.Code,
+        ScreenName = s.Name,
+        ModuleName = s.Module,
+        DisplayOrder = (i + 1) * 10,
+        IsImplemented = s.Implemented,
+        s.Teacher,
+        s.Student,
+    }));
+}

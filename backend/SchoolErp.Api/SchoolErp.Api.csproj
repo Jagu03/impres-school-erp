@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>SchoolErp.Api</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Ask AI (Services/Assistant): the official Claude SDK -->
+    <PackageReference Include="Anthropic" Version="13.14.0" />
+    <PackageReference Include="Dapper" Version="2.1.66" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.7" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15" />
+    <!-- patched version; SqlClient alone pulls 9.0.11, which has known vulnerabilities -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Table and procedure scripts live in the top-level database\ folder (one copy). They are copied to
+         bin\...\Database\ and run on every school database at start-up (see Data/SchemaRunner.cs). -->
+    <None Include="..\..\database\Central\*.sql" Link="Database\Central\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\School\*.sql" Link="Database\School\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\database\Monitor\*.sql" Link="Database\Monitor\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="..\Shared\IpRules.cs" Link="Shared\IpRules.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the Gmail app password of a development PC: never packed for a server -->
+    <Content Update="appsettings.Email.local.json" CopyToPublishDirectory="Never" />
+    <!-- the Claude API key of a development PC: never packed for a server -->
+    <Content Update="appsettings.Assistant.local.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+</Project>
