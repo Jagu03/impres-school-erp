@@ -272,6 +272,59 @@ function GridToolbar({ title, columns, hidden, setHidden, exportDoc, count }) {
  * The whole grid: toolbar, header with filters, the visible columns of the current page, and the pager.
  * Each column renders `cell(row)` when given, otherwise its text.
  */
+/* =====================================================================================================
+   Smart table cells: a column without its own cell() gets an icon and colour from what its values are
+   (money, block / floor, gender, fuel, academic year, date, time, phone, email, distance, litres, blood
+   group, vehicle number, class, status words). Search, filters and exports keep the plain text.
+   ===================================================================================================== */
+const inr = (n) => n.toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const STATUS_TONE = {
+  active: 'ok', approved: 'ok', present: 'ok', paid: 'ok', done: 'ok', closed: 'ok', completed: 'ok', verified: 'ok', pass: 'ok', 'in force': 'ok', allocated: 'ok', yes: 'ok', 'in hostel': 'ok', in: 'ok',
+  pending: 'warn', open: 'warn', 'under review': 'warn', planned: 'info', upcoming: 'info', submitted: 'info', scheduled: 'info', transferred: 'info', 'on duty': 'info', 'half day': 'warn', late: 'warn', out: 'warn',
+  inactive: 'mute', cancelled: 'mute', vacated: 'mute', ended: 'mute', no: 'mute', removed: 'mute',
+  rejected: 'bad', absent: 'bad', fail: 'bad', overdue: 'bad', expired: 'bad', leave: 'violet', 'on leave': 'violet',
+};
+const FUEL = { diesel: ['#b45309', '🛢️'], petrol: ['#16a34a', '⛽'], cng: ['#0891b2', '💨'], lpg: ['#0e7490', '💨'], electric: ['#7c3aed', '⚡'], ev: ['#7c3aed', '⚡'] };
+const has = (s, re) => re.test(s);
+
+/** The cell for one value, or the plain text when nothing special applies. */
+export function SmartCell({ col, value }) {
+  const t = value == null ? '' : String(value).trim();
+  if (!t) return <span className="muted">—</span>;
+  const k = `${col.key ?? ''} ${col.label ?? ''}`.toLowerCase();
+  const low = t.toLowerCase();
+  const isNum = /^-?\d+(\.\d+)?$/.test(t);
+  const Ico = ({ i, tone, children }) => <span className={`sc-ico ${tone ?? ''}`}><i aria-hidden="true">{i}</i>{children}</span>;
+
+  if (FUEL[low]) return <span className="sc-chip" style={{ '--sc': FUEL[low][0] }}><i aria-hidden="true">{FUEL[low][1]}</i>{t}</span>;
+  if (low === 'male' || low === 'boy' || low === 'boys') return <span className="sc-chip" style={{ '--sc': '#2563eb' }}><i aria-hidden="true">♂</i>{t}</span>;
+  if (low === 'female' || low === 'girl' || low === 'girls') return <span className="sc-chip" style={{ '--sc': '#db2777' }}><i aria-hidden="true">♀</i>{t}</span>;
+  if (has(k, /gender/) && low === 'other') return <span className="sc-chip" style={{ '--sc': '#7c3aed' }}><i aria-hidden="true">⚧</i>{t}</span>;
+  if (/^(19|20)\d{2}\s*[-–]\s*(\d{2}|(19|20)\d{2})$/.test(t)) return <span className="sc-chip year"><i aria-hidden="true">📅</i>{t}</span>;
+  if (isNum && has(k, /amount|cost|salary|price|expense|spent|fare|paid|rupee|₹|value|budget|rate per|per km|fine/) && !has(k, /km|litre|liter|qty|count|no\b|%/))
+    return <span className="sc-money"><i aria-hidden="true">💰</i>₹{inr(Number(t))}</span>;
+  if (has(k, /block|floor|wing|hostel name|room no|room\b|house|building/) && !has(k, /type|capacity|facilit/)) return <Ico i={has(k, /room/) && !has(k, /block|floor/) ? '🚪' : '🏠'} tone="house">{t}</Ico>;
+  if (has(k, /blood/) && /^(a|b|ab|o)[+-]/i.test(t)) return <span className="sc-chip" style={{ '--sc': '#dc2626' }}><i aria-hidden="true">🩸</i>{t}</span>;
+  if (has(k, /regist|vehicle no|reg\.? no|number plate/) && /^[A-Z]{2}\s?\d{1,2}\s?[A-Z]{0,3}\s?\d{1,4}$/i.test(t)) return <span className="sc-plate">{t.toUpperCase()}</span>;
+  if (has(k, /mobile|phone|contact no|contact number/) && /^[+\d][\d\s-]{6,}$/.test(t)) return <Ico i="📞" tone="phone">{t}</Ico>;
+  if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(t)) return <Ico i="✉️" tone="mail">{t}</Ico>;
+  if (isNum && has(k, /\bkm\b|distance|odometer|kilomet/)) return <Ico i="🛣️">{Number(t).toLocaleString('en-IN')} km</Ico>;
+  if (isNum && has(k, /litre|liter/)) return <Ico i="🛢️">{Number(t).toLocaleString('en-IN')} L</Ico>;
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(t)) return <Ico i="🗓️" tone="date">{t}</Ico>;
+  if (/^\d{1,2}:\d{2}(:\d{2})?\s?(am|pm)?$/i.test(t) || (has(k, /time/) && /\d{1,2}:\d{2}/.test(t))) return <Ico i="🕘" tone="time">{t}</Ico>;
+  if (isNum && has(k, /percent|%/)) {
+    const p = Math.max(0, Math.min(100, Number(t)));
+    return <span className="sc-pct"><span><i style={{ width: `${p}%`, background: p >= 75 ? '#16a34a' : p >= 50 ? '#d97706' : '#dc2626' }} /></span>{t}%</span>;
+  }
+  if (has(k, /class|section|standard/) && /class|std|grade|^\d{1,2}\s*-\s*[a-z]/i.test(t)) return <Ico i="🏫" tone="class">{t}</Ico>;
+  if (STATUS_TONE[low] && (has(k, /status|state|active|result|now|type|approval|paid|present/) || ['active', 'inactive', 'pending', 'approved', 'rejected'].includes(low)))
+    return <span className={`sc-stat ${STATUS_TONE[low]}`}>{t}</span>;
+  return t;
+}
+
+/** A money column that already formats its own cell (₹ …): the table adds the 💰 icon in front. "Cost / km" etc. are rates, not amounts. */
+const isMoneyCol = (c) => /\b(amount|total cost|cost|salary|price|expense|spent|fine)\b/i.test(`${c.key} ${c.label}`) && !/\/|per\b|km|litre|liter|%|count|no\b/i.test(c.label ?? '');
+
 export function GridTable({ grid, rowKey, rowClass, actions, actionsLabel = '', empty = 'No records yet.', loading = false, total = 0,
   onRowClick, afterRow }) {
   const cols = grid.visible;
@@ -291,7 +344,9 @@ export function GridTable({ grid, rowKey, rowClass, actions, actionsLabel = '', 
           {grid.pageRows.map((r) => (
             <Fragment key={rowKey(r)}>
               <tr className={`${rowClass ? rowClass(r) : ''} ${onRowClick ? 'clickable' : ''}`} onClick={onRowClick ? () => onRowClick(r) : undefined}>
-                {cols.map((c) => <td key={c.key} className={c.className ?? (c.align === 'right' ? 'right' : '')}>{c.cell ? c.cell(r) : c.text(r)}</td>)}
+                {cols.map((c) => <td key={c.key} className={c.className ?? (c.align === 'right' ? 'right' : '')}>{c.cell
+                  ? (isMoneyCol(c) && c.text(r) ? <span className="sc-money own"><i aria-hidden="true">💰</i>{c.cell(r)}</span> : c.cell(r))
+                  : c.plain ? c.text(r) : <SmartCell col={c} value={c.text(r)} />}</td>)}
                 {actions && <td className="right nowrap" onClick={(e) => e.stopPropagation()}>{actions(r)}</td>}
               </tr>
               {afterRow && afterRow(r, span)}

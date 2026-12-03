@@ -259,17 +259,32 @@ export function MarkScheme({ rights }) {
     try { const { data } = await api.put('/mark-scheme', changed.map((s) => { const x = v[s.subjectId]; return { SubjectId: s.subjectId, InternalMax: x.i === '' ? null : Number(x.i), ExternalMax: x.e === '' ? null : Number(x.e) }; }), { params: { acadYearId: year, classId: cls || undefined } }); toast(data.message); load(); }
     catch (e) { warn(errorText(e), 'Could not save'); } finally { setBusy(false); }
   }
+  const splitCount = all.filter((s) => { const x = v[s.subjectId]; return x && x.i !== '' && x.e !== ''; }).length;
   return (
-    <div className="spw">
-      <div className="page-head"><h2>Internal / External Marks</h2><div className="spacer" /><input className="search" placeholder="Subject…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={year} onChange={(e) => { const x = e.target.value; go(() => setYear(x)); }} aria-label="Academic year">{years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</select>
-        <select value={cls} onChange={(e) => { const x = e.target.value; go(() => setCls(x)); }} aria-label="Class"><option value="">All classes</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name} only</option>)}</select></div>
-      <p className="muted small">Different internal and external marks for each subject (Physics 30 + 70, Tamil 10 + 90). Used by test papers whose max marks equal the total. {cls ? 'Empty = same as All classes.' : 'One class can have its own: choose it at the top right.'}</p>
-      <Flash error={error} />
-      <div className="hw-toolbar">
-        <button type="button" className={`btn ${example ? 'primary' : ''}`} onClick={() => setExample(!example)}>📋 Example: Class 11 / 12</button>
-        <div className="spacer" />{cls && <label className="ab-check"><input type="checkbox" checked={every} onChange={(e) => setEvery(e.target.checked)} /> Show all subjects</label>}
+    <div className="spw ms2">
+      <section className="ms2-hero">
+        <div className="ms2-hero-text">
+          <h2>⚖️ Internal / External Marks</h2>
+          <p>Split each subject's marks into an <b className="ms2-int">internal</b> part (practicals, projects, assessments) and an <b className="ms2-ext">external</b> part (the written exam), e.g. Physics 30 + 70, Tamil 10 + 90. Test papers whose max marks equal the total use this split.</p>
+        </div>
+        <div className="ms2-legend"><span><i className="ms2-int-bg" /> Internal</span><span><i className="ms2-ext-bg" /> External</span></div>
+      </section>
+      <div className="hw-tiles">
+        <div className="hw-tile static" style={{ '--c': '#2457c5' }}><b>{list.length}</b><span>📚 Subjects shown</span></div>
+        <div className="hw-tile static" style={{ '--c': '#0d9488' }}><b>{splitCount}</b><span>⚖️ With a split</span></div>
+        <div className="hw-tile static" style={{ '--c': '#64748b' }}><b>{Math.max(0, all.length - splitCount)}</b><span>➖ Not split</span></div>
+        <div className="hw-tile static" style={{ '--c': changed.length ? '#d97706' : '#16a34a' }}><b>{changed.length}</b><span>{changed.length ? '✏️ Unsaved changes' : '✅ All saved'}</span></div>
       </div>
+      <div className="card ms2-bar">
+        <label>📅 Academic year<select value={year} onChange={(e) => { const x = e.target.value; go(() => setYear(x)); }}>{years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</select></label>
+        <label>🏫 Class<select value={cls} onChange={(e) => { const x = e.target.value; go(() => setCls(x)); }}><option value="">All classes (school default)</option>{classes.map((c) => <option key={c.id} value={c.id}>{c.name} only</option>)}</select></label>
+        <label>🔎 Subject<input className="search" placeholder="Find a subject…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        {cls && <label className="ab-check ms2-every"><input type="checkbox" checked={every} onChange={(e) => setEvery(e.target.checked)} /> Show all subjects</label>}
+        <div className="spacer" />
+        <button type="button" className={`btn ${example ? 'primary' : ''}`} onClick={() => setExample(!example)}>📋 Example: Class 11 / 12</button>
+      </div>
+      <p className="muted small">{cls ? `Marks for ${clsName} only. An empty subject uses the "All classes" split (shown faintly in the boxes).` : 'These are the school defaults. A class can have its own split: choose it above.'}</p>
+      <Flash error={error} />
       {example && <section className="card ms-ex">
         <b>Sample input: Higher Secondary (Class 11)</b>
         <table><thead><tr><th>Subject</th><th className="center">Internal</th><th className="center">External</th><th className="center">Total</th></tr></thead>
@@ -278,18 +293,33 @@ export function MarkScheme({ rights }) {
         {!isHs(clsName) && <p className="small bad">Choose Class 11 or Class 12 first{clsName ? ` (now: ${clsName})` : ''}; otherwise other classes would get these marks.</p>}
         {rights.canEdit && <button type="button" className="btn primary" disabled={!rows || !isHs(clsName)} onClick={useExample}>Use the example{isHs(clsName) ? ` for ${clsName}` : ''}</button>}
       </section>}
-      <div className="ad-list">
-        {list.map((s) => { const x = v[s.subjectId] ?? { i: '', e: '' }; const bad = isBad(x); const has = x.i !== '' && x.e !== '' && !bad; const total = has ? Number(x.i) + Number(x.e) : null; return (
-          <article key={s.subjectId} className={`ad-row ms-row ${isCh(s) ? 'dirty' : ''}`}>
-            <span className="se-av" aria-hidden="true">{iconFor(s.subjectName) ?? '📘'}</span><div className="ad-who"><b>{s.subjectName}</b><span className="muted small">{s.papers ? `${s.papers} paper(s)${s.splitPapers ? `, ${s.splitPapers} split` : ''}${s.lockedPapers ? `, ${s.lockedPapers} with marks (not changed)` : ''}` : 'no papers yet'}{s.changedByName ? ` · ${s.changedByName}` : ''}</span></div>
-            <label>Internal<input type="number" min={0} step={0.5} disabled={!rights.canEdit} value={x.i} placeholder={num(s.generalInternal)} onChange={(e) => set(s.subjectId, e.target.value, x.e)} /></label><span className="ms-op">+</span>
-            <label>External<input type="number" min={0} step={0.5} disabled={!rights.canEdit} value={x.e} placeholder={num(s.generalExternal)} onChange={(e) => set(s.subjectId, x.i, e.target.value)} /></label>
-            <div className="ms-total"><b>{total ?? '—'}</b><span className="ms-bar">{has && <i style={{ width: `${(Number(x.i) * 100) / total}%` }} />}</span></div>
-            {rights.canEdit && <div className="ad-acts">{QUICK.map(([i, e]) => <button key={i} type="button" className={`chip ${x.i === String(i) && x.e === String(e) ? 'on' : ''}`} onClick={() => set(s.subjectId, i, e)}>{i}/{e}</button>)}<button type="button" className="chip" onClick={() => set(s.subjectId, '', '')}>Clear</button></div>}
-            {bad && <div className="field-error small">Enter both, above zero</div>}
+      <div className="ms2-grid">
+        {list.map((s, idx) => { const x = v[s.subjectId] ?? { i: '', e: '' }; const bad = isBad(x); const has = x.i !== '' && x.e !== '' && !bad; const total = has ? Number(x.i) + Number(x.e) : null;
+          const ip = has ? (Number(x.i) * 100) / total : 0; const hue = ['#2563eb', '#7c3aed', '#0d9488', '#db2777', '#d97706', '#16a34a', '#0891b2', '#9333ea'][idx % 8];
+          return (
+          <article key={s.subjectId} className={`ms2-card ${isCh(s) ? 'dirty' : ''} ${has ? 'split' : ''} ${bad ? 'bad' : ''}`} style={{ '--h': hue }}>
+            <header>
+              <span className="ms2-ico" aria-hidden="true">{iconFor(s.subjectName) ?? '📘'}</span>
+              <div className="ms2-who"><b>{s.subjectName}</b>
+                <span className="muted small">{s.papers ? `📝 ${s.papers} paper${s.papers > 1 ? 's' : ''}${s.splitPapers ? ` · ${s.splitPapers} split` : ''}` : '📝 No papers yet'}{s.lockedPapers ? ` · 🔒 ${s.lockedPapers} with marks` : ''}</span></div>
+              <span className={`ms2-total ${has ? '' : 'none'}`}>{total ?? '—'}<small>{has ? 'total' : 'not split'}</small></span>
+            </header>
+            <div className="ms2-split" role="img" aria-label={has ? `Internal ${x.i}, external ${x.e}` : 'Not split'}>
+              {has ? <><i className="ms2-int-bg" style={{ width: `${ip}%` }}>{ip >= 14 && `${x.i}`}</i><i className="ms2-ext-bg" style={{ width: `${100 - ip}%` }}>{100 - ip >= 14 && `${x.e}`}</i></> : <span>No split: the whole paper is one mark</span>}
+            </div>
+            <div className="ms2-inputs">
+              <label className="ms2-in int">Internal<input type="number" min={0} step={0.5} disabled={!rights.canEdit} value={x.i} placeholder={num(s.generalInternal) || '0'} onChange={(e) => set(s.subjectId, e.target.value, x.e)} /></label>
+              <span className="ms2-plus" aria-hidden="true">+</span>
+              <label className="ms2-in ext">External<input type="number" min={0} step={0.5} disabled={!rights.canEdit} value={x.e} placeholder={num(s.generalExternal) || '0'} onChange={(e) => set(s.subjectId, x.i, e.target.value)} /></label>
+            </div>
+            {bad && <div className="field-error small">Enter both marks above zero, or leave both empty.</div>}
+            {rights.canEdit && <div className="ms2-quick">{QUICK.map(([i, e]) => <button key={i} type="button" className={`chip ${x.i === String(i) && x.e === String(e) ? 'on' : ''}`} onClick={() => set(s.subjectId, i, e)}>{i} + {e}</button>)}
+              <button type="button" className="chip ms2-clear" onClick={() => set(s.subjectId, '', '')} title="No split">✕ Clear</button></div>}
+            {s.changedByName && <footer className="muted small">Last changed by {s.changedByName}</footer>}
+            {isCh(s) && <span className="ms2-dirty">Unsaved</span>}
           </article>); })}
-        {!rows && !error && <div className="muted">Loading…</div>}
-        {rows && list.length === 0 && <div className="card mp-empty"><b>No subjects</b><span className="muted small">{cls ? 'Give the class its subjects in Class-Subject Allocation, or tick “Show all subjects”.' : 'Add subjects in Subject master.'}</span></div>}
+        {!rows && !error && <div className="card muted center">Loading…</div>}
+        {rows && list.length === 0 && <div className="card mp-empty"><div className="mp-empty-ico">⚖️</div><b>No subjects</b><span className="muted small">{cls ? 'Give the class its subjects in Class-Subject Allocation, or tick “Show all subjects”.' : 'Add subjects in Subject master.'}</span></div>}
       </div>
       {changed.length > 0 && <div className="se-savebar"><span><b>{changed.length}</b> subject{changed.length > 1 ? 's' : ''} changed</span><div className="spacer" /><button type="button" className="btn" onClick={load}>Undo</button><button type="button" className="btn primary" disabled={busy} onClick={save}>Save marks</button></div>}
     </div>

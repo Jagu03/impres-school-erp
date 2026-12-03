@@ -2,7 +2,7 @@ import { iconFor } from '../icons.js';
 import { DeleteDrawer, DeletedLog } from './ClassDelete.jsx';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorText } from '../api.js';
-import { GridTable, TypeBadge, YesNo, YesNoToggle, toneFor, useGrid, EditBtn, DeleteBtn } from './ui.jsx';
+import { GridTable, TypeBadge, YesNo, YesNoToggle, toneFor, useGrid, EditBtn, DeleteBtn, SmartCell } from './ui.jsx';
 import { Flash, confirm, warn } from './alerts.jsx';
 import { focusFirstError, tidy, validate } from './validation.js';
 import { DateInput, TimeInput } from './inputs.jsx';
@@ -132,7 +132,8 @@ export function GridCell({ field, row, lookups }) {
   }
   if (field.badge) return <span className={`status ${field.badge[row[field.name]] ?? ''}`}>{text}</span>;
   if (field.type === 'color' && row[field.name]) return <><span className="swatch" style={{ background: row[field.name] }} />{text}</>;
-  return text;
+  // money, gender, academic year, block / floor, dates … get their icon and colour
+  return <SmartCell col={{ key: field.name, label: field.label }} value={text} />;
 }
 
 /** Grid columns for useGrid: text for filtering, and a drop-down filter for Yes/No, option and look-up fields. */
