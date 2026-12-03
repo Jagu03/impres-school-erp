@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { Flash, warn } from '../components/alerts.jsx';
 import { validate } from '../components/validation.js';
@@ -40,7 +41,8 @@ const empty = () => ({
 
 export default function Staff({ rights }) {
   const [rows, setRows] = useState([]);
-  const [q, setQ] = useState('');
+  const [searchParams] = useSearchParams();
+  const [q, setQ] = useState(() => searchParams.get('q') ?? '');   // ?q= from a dashboard link (e.g. a birthday card)
   const [type, setType] = useState('');
   const [active, setActive] = useState('true');
   const [form, setForm] = useState(null);

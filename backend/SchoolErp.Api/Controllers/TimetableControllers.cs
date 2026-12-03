@@ -43,6 +43,8 @@ public class TimetableController(SchoolDb db) : ControllerBase
         electiveGroups = await db.FetchAsync("SchoolAcad.FetchClassElectiveGroups", new { ClassSectionAllotmentId = classSectionAllotmentId }),
         // periods per week declared in Class-Subject Allocation vs placed in the timetable
         hours = await db.FetchAsync("SchoolAcad.FetchClassSubjectHours", new { ClassSectionAllotmentId = classSectionAllotmentId }),
+        // finalized for a range that has not ended: the grid is read-only (Timetable Finalization)
+        locked = await db.FetchOneAsync("SchoolAcad.FetchTimetableLock", new { ClassSectionAllotmentId = classSectionAllotmentId }),
     });
 
     /// <summary>Sets one cell. A null TeacherSubjectAllotmentId (and no ElectiveGroupId) clears it.</summary>

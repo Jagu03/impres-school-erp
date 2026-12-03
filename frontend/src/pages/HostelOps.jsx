@@ -3,6 +3,7 @@ import { api, errorText } from '../api.js';
 import { Flash, ask, confirm, saved, warn } from '../components/alerts.jsx';
 import Drawer from '../components/Drawer.jsx';
 import { DateInput } from '../components/inputs.jsx';
+import BulkAttendance from '../components/BulkAttendance.jsx';
 import { GridTable, useGrid } from '../components/ui.jsx';
 import { fmtDate, fmtDateTime, isoDate } from '../format.js';
 import { BlockFloorThumb, HostelBanner, StudentAvatar } from '../components/HostelArt.jsx';
@@ -384,24 +385,42 @@ export function HostelStudentAttendance({ rights }) {
   const [hostel, setHostel] = useState('');
   const [q, setQ] = useState('');
   const [only, setOnly] = useState('');
+  const [mode, setMode] = useState(() => { try { return localStorage.getItem('erp.hostelAtt.mode') || 'rooms'; } catch { return 'rooms'; } });
+  const [hideDone, setHideDone] = useState(false);
+  const [savedAt, setSavedAt] = useState(null);
+  const [ticked, setTicked] = useState(() => new Set());
+  const [showBulk, setShowBulk] = useState(false);
   const canEdit = !!rights?.canEdit;
+  const tick = (ids, on) => setTicked((t) => { const n = new Set(t); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
+  const pickMode = (m) => { setMode(m); try { localStorage.setItem('erp.hostelAtt.mode', m); } catch { /* ignore */ } };
   const load = useCallback(() => {
     setRows(null); setError(''); setDirty(false);
     api.get('/hostel-ops/attendance', { params: { date } })
-      .then((r) => setRows(r.data.map((x) => ({ ...x, status: x.status ?? (x.onLeave ? 'Leave' : x.outNow && date === isoDate() ? 'Out' : ''), remarks: x.remarks ?? '' }))))
+      .then((r) => setRows(r.data.map((x) => ({ ...x, saved: x.status ?? '', savedRemarks: x.remarks ?? '', status: x.status ?? (x.onLeave ? 'Leave' : x.outNow && date === isoDate() ? 'Out' : ''), remarks: x.remarks ?? '' }))))
       .catch((e) => { setError(errorText(e)); setRows([]); });
   }, [date]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); setSavedAt(null); setTicked(new Set()); }, [load]);
+  // warn before leaving the page with marks not saved
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const h = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
   const set = (id, patch) => { setDirty(true); setRows((rs) => rs.map((r) => (r.studentId === id ? { ...r, ...patch } : r))); };
   const markMany = (ids, status) => { setDirty(true); setRows((rs) => rs.map((r) => (ids.includes(r.studentId) && (status !== 'Present' || !r.status) ? { ...r, status } : r))); };
   async function save() {
     const marked = rows.filter((r) => r.status);
     if (!marked.length) { setError('Mark at least one student.'); return; }
     setBusy(true); setError('');
-    try { const { data } = await api.put('/hostel-ops/attendance', marked.map((r) => ({ StudentId: r.studentId, Status: r.status, Remarks: r.remarks })), { params: { date } }); saved(data.message); load(); }
+    try { const { data } = await api.put('/hostel-ops/attendance', marked.map((r) => ({ StudentId: r.studentId, Status: r.status, Remarks: r.remarks })), { params: { date } }); saved(data.message); load(); setSavedAt(new Date()); }
     catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   }
-  const step = (n) => { const d = new Date(`${date}T00:00:00`); d.setDate(d.getDate() + n); const v = isoDate(d); if (v <= isoDate()) setDate(v); };
+  async function changeDate(v) {
+    if (dirty && !(await confirm({ title: 'Leave without saving?', text: 'The marks you made for this day are not saved yet.', confirmText: 'Discard and change day', danger: true }))) return;
+    setDate(v);
+  }
+  const step = (n) => { const d = new Date(`${date}T00:00:00`); d.setDate(d.getDate() + n); const v = isoDate(d); if (v <= isoDate()) changeDate(v); };
 
   const all = rows ?? [];
   const hostels = [...new Set(all.map((r) => r.hostelName))];
@@ -412,12 +431,56 @@ export function HostelStudentAttendance({ rights }) {
   const rooms = useMemo(() => {
     const m = new Map();
     for (const r of shown) { const k = `${r.hostelName}|${r.blockFloor ?? ''}|${r.roomNo}`; if (!m.has(k)) m.set(k, { key: k, hostelName: r.hostelName, hostelType: r.hostelType, blockFloor: r.blockFloor, roomNo: r.roomNo, students: [] }); m.get(k).students.push(r); }
-    return [...m.values()];
-  }, [shown]);
+    return [...m.values()].filter((room) => !hideDone || room.students.some((s) => !s.status));
+  }, [shown, hideDone]);
+  const changed = all.filter((r) => r.status !== r.saved || r.remarks !== r.savedRemarks).length;
+  const undo = () => { setDirty(false); setRows((rs) => rs.map((r) => ({ ...r, remarks: r.savedRemarks, status: r.saved || (r.onLeave ? 'Leave' : r.outNow && date === isoDate() ? 'Out' : '') }))); };
+
+  // bulk: ticked students get one mark now (then Save), or the same mark is saved for several days
+  const bulkApply = ({ status, remark }) => {
+    setDirty(true);
+    setRows((rs) => rs.map((r) => (ticked.has(r.studentId) ? { ...r, status, remarks: remark || r.remarks } : r)));
+    return `${ticked.size} student${ticked.size === 1 ? '' : 's'} marked ${status}. Press Save roll call to keep it.`;
+  };
+  const bulkRange = async ({ status, remark, dates }) => {
+    const done = [], skipped = [];
+    for (const d of dates) {
+      try {
+        const day = await api.get('/hostel-ops/attendance', { params: { date: d } });
+        const here = day.data.filter((x) => ticked.has(x.studentId));   // only those staying in a hostel that day
+        if (!here.length) { skipped.push(`${fmtDate(d)} (not in a hostel)`); continue; }
+        await api.put('/hostel-ops/attendance', here.map((x) => ({ StudentId: x.studentId, Status: status, Remarks: remark || x.remarks || null })), { params: { date: d } });
+        done.push(d);
+      } catch (e) { skipped.push(`${fmtDate(d)} (${errorText(e)})`); }
+    }
+    if (dates.includes(date)) load();
+    return { done, skipped };
+  };
+
+  // plain render function (not a component) so the remark box keeps focus while typing
+  const studentRow = (r, showRoom = false) => (
+    <div key={r.studentId} className={`att-student ${r.status ? `is-${r.status.toLowerCase()}` : ''} ${r.status !== r.saved ? 'changed' : ''} ${showBulk ? 'tickable' : ''} ${ticked.has(r.studentId) ? 'ticked' : ''}`}>
+      {canEdit && showBulk && <input type="checkbox" className="bk-box" checked={ticked.has(r.studentId)} onChange={(e) => tick([r.studentId], e.target.checked)} aria-label={`Tick ${r.studentName}`} />}
+      <StudentAvatar id={r.studentId} name={r.studentName} gender={r.gender} photoPath={r.photoPath} size={40} />
+      <div className="att-who">
+        <b>{r.studentName}</b>
+        <span className="muted small">{showRoom ? `${r.hostelName} · Room ${r.roomNo} · ` : ''}Bed {r.bedNo} · {r.classSectionName ?? ''}{r.rollNo != null ? ` · Roll ${r.rollNo}` : ''}</span>
+        {(r.onLeave || r.outNow) && <span className="small">{r.onLeave && <span className="status s-warn">Approved leave</span>} {r.outNow && <span className="status s-info">Out at the gate</span>}</span>}
+      </div>
+      {canEdit ? (
+        <div className="att-marks" role="group" aria-label={`Attendance of ${r.studentName}`}>
+          {MARKS.map(([s, letter, tone]) => (
+            <button key={s} type="button" title={s} aria-pressed={r.status === s} className={`att-mark t-${tone} ${r.status === s ? 'on' : ''}`} onClick={() => set(r.studentId, { status: r.status === s ? '' : s })}>{letter}</button>
+          ))}
+        </div>
+      ) : <Status value={r.status} />}
+      {canEdit && (r.status === 'Absent' || r.remarks) && <input className="att-remark" value={r.remarks} maxLength={300} placeholder="Remark (e.g. reason)" onChange={(e) => set(r.studentId, { remarks: e.target.value })} aria-label="Remarks" />}
+    </div>
+  );
 
   return (
     <div className="hostel-page">
-      <HostelBanner tone="green" title="Hostel Student Attendance" text="Daily roll call. Tap a letter for each student, or mark a whole room present in one go."
+      <HostelBanner tone="green" title="Hostel Student Attendance" text="Daily roll call. Tap a letter for each student (tap again to clear), or mark a whole room present in one go. Students on approved leave or out at the gate are filled in for you."
         art={<svg width="72" height="72" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#dcfce7" /><rect x="16" y="12" width="32" height="42" rx="5" fill="#fff" stroke="#16a34a" strokeWidth="2.5" /><rect x="25" y="8" width="14" height="8" rx="3" fill="#16a34a" />{[24, 33, 42].map((y) => <g key={y}><path d={`M21 ${y}l3 3 5-6`} stroke="#16a34a" strokeWidth="2.5" fill="none" strokeLinecap="round" /><rect x="32" y={y - 1} width="11" height="3" rx="1.5" fill="#bbf7d0" /></g>)}</svg>}>
         <div className="att-progress">
           <div className="att-ring" style={{ '--p': pct }}><b>{pct}%</b><span>marked</span></div>
@@ -427,56 +490,72 @@ export function HostelStudentAttendance({ rights }) {
           </div>
         </div>
       </HostelBanner>
+      <ol className="att-steps">
+        <li className={rows ? 'done' : 'now'}><b>1</b> Pick the day and hostel</li>
+        <li className={count('') === 0 && all.length ? 'done' : rows ? 'now' : ''}><b>2</b> Tap P / A / L / O for each student</li>
+        <li className={!dirty && (savedAt || all.some((r) => r.saved)) ? 'done' :dirty && count('') === 0 ? 'now' : ''}><b>3</b> Save the roll call</li>
+      </ol>
+      <div className="att-key small"><span><i className="t-ok">P</i> Present</span><span><i className="t-bad">A</i> Absent</span><span><i className="t-warn">L</i> On leave</span><span><i className="t-info">O</i> Out (outing, hospital…)</span></div>
       <div className="page-head">
         <div className="seg">
           <button type="button" onClick={() => step(-1)} aria-label="Previous day">‹</button>
-          <DateInput value={date} max={isoDate()} onChange={(e) => setDate(e.target.value)} />
+          <DateInput value={date} max={isoDate()} onChange={(e) => changeDate(e.target.value)} />
           <button type="button" onClick={() => step(1)} disabled={date >= isoDate()} aria-label="Next day">›</button>
         </div>
+        {date !== isoDate() && <button type="button" className="btn small" onClick={() => changeDate(isoDate())}>Today</button>}
         <div className="bed-legend">
           <button type="button" className={`chip ${hostel === '' ? 'on' : ''}`} onClick={() => setHostel('')}>All hostels</button>
           {hostels.map((h) => <button key={h} type="button" className={`chip ${hostel === h ? 'on' : ''}`} onClick={() => setHostel(h)}>{h}</button>)}
         </div>
         <input className="search" placeholder="Search name, admission no, room…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
+      <div className="page-head">
+        <div className="seg" role="group" aria-label="View"><button type="button" className={mode === 'rooms' ? 'on' : ''} onClick={() => pickMode('rooms')}>By room</button><button type="button" className={mode === 'list' ? 'on' : ''} onClick={() => pickMode('list')}>One list</button></div>
+        {mode === 'rooms' && <label className="check small"><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> Hide rooms already marked</label>}
+        {canEdit && shown.some((r) => !r.status) && (only || q || hostel) && <button type="button" className="btn small" onClick={() => markMany(shown.map((r) => r.studentId), 'Present')}>Mark these {shown.filter((r) => !r.status).length} present</button>}
+        {only && <span className="tile-filter">Showing: <b>{only === 'none' ? 'Not marked' : only}</b> <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all</button></span>}
+        <div className="spacer" />
+        {canEdit && all.length > 0 && <button type="button" className={`btn ${showBulk ? 'primary' : ''}`} onClick={() => { setShowBulk(!showBulk); if (showBulk) setTicked(new Set()); }} aria-pressed={showBulk}>⚡ Bulk attendance</button>}
+      </div>
+      {canEdit && showBulk && all.length > 0 && (
+        <BulkAttendance noun="student" ticked={ticked.size} total={all.length} statuses={MARKS.map(([s, l, t]) => [s, s, l, t])}
+          onTickAll={() => tick(shown.map((r) => r.studentId), true)} onClear={() => setTicked(new Set())} onApply={bulkApply} onRange={bulkRange} />
+      )}
       <Flash error={error} />
       {rows && !all.length && <div className="card muted center">No students stayed in a hostel on {fmtDate(date)}.</div>}
       {!rows && <div className="card muted center">Loading…</div>}
-      <div className="att-rooms">
-        {rooms.map((room) => (
-          <section key={room.key} className="card att-room">
-            <header>
-              <BlockFloorThumb blockFloor={room.blockFloor} type={room.hostelType} size={38} />
-              <div><b>Room {room.roomNo}</b><span className="muted small">{room.hostelName}</span></div>
-              <span className="att-room-n">{room.students.filter((s) => s.status).length}/{room.students.length}</span>
-              {canEdit && <button type="button" className="btn small" onClick={() => markMany(room.students.map((s) => s.studentId), 'Present')}>All present</button>}
-            </header>
-            {room.students.map((r) => (
-              <div key={r.studentId} className={`att-student ${r.status ? `is-${r.status.toLowerCase()}` : ''}`}>
-                <StudentAvatar id={r.studentId} name={r.studentName} gender={r.gender} photoPath={r.photoPath} size={40} />
-                <div className="att-who">
-                  <b>{r.studentName}</b>
-                  <span className="muted small">Bed {r.bedNo} · {r.classSectionName ?? ''}{r.rollNo != null ? ` · Roll ${r.rollNo}` : ''}</span>
-                  {(r.onLeave || r.outNow) && <span className="small">{r.onLeave && <span className="status s-warn">Approved leave</span>} {r.outNow && <span className="status s-info">Out at the gate</span>}</span>}
-                </div>
-                {canEdit ? (
-                  <div className="att-marks" role="group" aria-label={`Attendance of ${r.studentName}`}>
-                    {MARKS.map(([s, letter, tone]) => (
-                      <button key={s} type="button" title={s} aria-pressed={r.status === s} className={`att-mark t-${tone} ${r.status === s ? 'on' : ''}`} onClick={() => set(r.studentId, { status: s })}>{letter}</button>
-                    ))}
-                  </div>
-                ) : <Status value={r.status} />}
-                {canEdit && (r.status === 'Absent' || r.remarks) && <input className="att-remark" value={r.remarks} maxLength={300} placeholder="Remark (e.g. reason)" onChange={(e) => set(r.studentId, { remarks: e.target.value })} aria-label="Remarks" />}
-              </div>
-            ))}
-          </section>
-        ))}
-      </div>
+      {mode === 'rooms' ? (
+        <div className="att-rooms">
+          {rooms.map((room) => {
+            const n = room.students.filter((s) => s.status).length, total = room.students.length;
+            return (
+              <section key={room.key} className={`card att-room ${n === total ? 'complete' : ''}`}>
+                <header>
+                  {canEdit && showBulk && <input type="checkbox" className="bk-box" checked={room.students.every((s) => ticked.has(s.studentId))} onChange={(e) => tick(room.students.map((s) => s.studentId), e.target.checked)} aria-label={`Tick room ${room.roomNo}`} title="Tick the whole room" />}
+                  <BlockFloorThumb blockFloor={room.blockFloor} type={room.hostelType} size={38} />
+                  <div><b>Room {room.roomNo}</b><span className="muted small">{room.hostelName}</span></div>
+                  <span className="att-room-n">{n === total ? '✓ ' : ''}{n}/{total}</span>
+                  {canEdit && n < total && <button type="button" className="btn small" onClick={() => markMany(room.students.map((s) => s.studentId), 'Present')}>All present</button>}
+                </header>
+                <div className="att-room-bar"><i style={{ width: `${(n / total) * 100}%` }} /></div>
+                {room.students.map((r) => studentRow(r))}
+              </section>
+            );
+          })}
+          {rows && all.length > 0 && !rooms.length && <div className="card muted center">{hideDone ? '✅ Every room is marked.' : 'No students match.'}</div>}
+        </div>
+      ) : (
+        <div className="card att-list">
+          {shown.map((r) => studentRow(r, true))}
+          {rows && all.length > 0 && !shown.length && <div className="muted center" style={{ padding: 16 }}>No students match.</div>}
+        </div>
+      )}
       {canEdit && rows && all.length > 0 && (
         <div className={`att-savebar ${dirty ? 'dirty' : ''}`}>
-          <span>{dirty ? 'Changes not saved yet.' : 'Saved.'} {count('')} not marked.</span>
+          <span>{dirty ? <><b>{changed}</b> change{changed === 1 ? '' : 's'} not saved yet</> : savedAt ? <>✅ Saved at {savedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</> : all.some((r) => r.saved) ? `✅ Roll call of ${fmtDate(date)} is saved` : 'Roll call not taken yet'} · <b>{count('')}</b> not marked</span>
           <div className="spacer" />
-          <button type="button" className="btn" onClick={() => markMany(all.map((r) => r.studentId), 'Present')}>Mark the rest present</button>
+          {dirty && <button type="button" className="btn" onClick={undo}>Undo</button>}
+          {count('') > 0 && <button type="button" className="btn" onClick={() => markMany(all.map((r) => r.studentId), 'Present')}>Mark the rest present ({count('')})</button>}
           <button type="button" className="btn primary" onClick={save} disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save roll call'}</button>
         </div>
       )}

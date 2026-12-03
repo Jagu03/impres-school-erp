@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { GridTable, TypeBadge, useGrid } from '../components/ui.jsx';
+import { GridTable, TypeBadge, useGrid, EditBtn } from '../components/ui.jsx';
 import { fmtDate } from '../format.js';
 
 /*
@@ -75,7 +75,7 @@ export function ApplicationBoard({ rows, allRows, loaded, rights, onEdit }) {
 
       {view === 'table' ? (
         <GridTable grid={grid} rowKey={(a) => a.applicationId} total={list.length} empty="No applications."
-          actions={rights.canEdit ? (a) => a.applicationStatus === 'Pending' && <button type="button" className="btn small" onClick={() => onEdit(a)}>Edit</button> : null} />
+          actions={rights.canEdit ? (a) => a.applicationStatus === 'Pending' && <EditBtn onClick={() => onEdit(a)} /> : null} />
       ) : (
         <div className="ap-grid">
           {list.map((a) => {
@@ -101,7 +101,7 @@ export function ApplicationBoard({ rows, allRows, loaded, rights, onEdit }) {
                 {a.statusRemarks && <div className="ap-remark">{a.statusRemarks}</div>}
                 {rights.canEdit && a.applicationStatus === 'Pending' && (
                   <div className="ap-actions">
-                    <button type="button" className="btn small" onClick={() => onEdit(a)}>Edit</button>
+                    <EditBtn onClick={() => onEdit(a)} />
                     <Link className="btn small primary" to="/app/student_admission">Admit →</Link>
                   </div>
                 )}

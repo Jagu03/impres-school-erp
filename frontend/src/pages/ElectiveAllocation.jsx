@@ -38,7 +38,10 @@ export default function ElectiveAllocation({ rights }) {
   useEffect(loadOptions, [loadOptions]);
 
   const list = groups ?? [];
-  const shown = list.filter((g) => !q.trim() || `${g.groupName} ${g.options ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const [only, setOnly] = useState('');   // tile filter: active | inactive | options | empty
+  const inTile = (g) => !only || (only === 'active' ? g.isActive : only === 'inactive' ? !g.isActive : only === 'options' ? (g.optionCount ?? 0) > 0 : (g.optionCount ?? 0) === 0);
+  const shown = list.filter((g) => inTile(g) && (!q.trim() || `${g.groupName} ${g.options ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const tile = (k) => setOnly(only === k ? '' : k);
   const group = list.find((g) => g.electiveGroupId === selected);
   const accent = (id) => ACCENTS[Math.max(0, list.findIndex((g) => g.electiveGroupId === id)) % ACCENTS.length];
 
@@ -82,11 +85,13 @@ export default function ElectiveAllocation({ rights }) {
       </ol>
 
       <div className="hw-tiles">
-        <div className="hw-tile static" style={{ '--c': '#2457c5' }}><b>{list.length}</b><span>Elective groups</span></div>
-        <div className="hw-tile static" style={{ '--c': '#1f8a4c' }}><b>{list.filter((g) => g.isActive).length}</b><span>Active groups</span></div>
-        <div className="hw-tile static" style={{ '--c': '#7b4fc4' }}><b>{list.reduce((a, g) => a + (g.optionCount ?? 0), 0)}</b><span>Option subjects</span></div>
-        <div className="hw-tile static" style={{ '--c': '#b7791f' }}><b>{electives.length}</b><span>Elective subjects in master</span></div>
+        <button type="button" className={`hw-tile ${only === '' ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => setOnly('')} aria-pressed={only === ''}><b>{list.length}</b><span>Elective groups</span></button>
+        <button type="button" className={`hw-tile ${only === 'active' ? 'on' : ''}`} style={{ '--c': '#1f8a4c' }} onClick={() => tile('active')} aria-pressed={only === 'active'}><b>{list.filter((g) => g.isActive).length}</b><span>Active groups</span></button>
+        <button type="button" className={`hw-tile ${only === 'inactive' ? 'on' : ''}`} style={{ '--c': '#64748b' }} onClick={() => tile('inactive')} aria-pressed={only === 'inactive'}><b>{list.filter((g) => !g.isActive).length}</b><span>Inactive groups</span></button>
+        <button type="button" className={`hw-tile ${only === 'options' ? 'on' : ''}`} style={{ '--c': '#7b4fc4' }} onClick={() => tile('options')} aria-pressed={only === 'options'} title="Groups that have option subjects"><b>{list.reduce((a, g) => a + (g.optionCount ?? 0), 0)}</b><span>Option subjects</span></button>
+        <Link className="hw-tile" style={{ '--c': '#b7791f', textDecoration: 'none' }} to="/app/subject" title="Open the Subject master"><b>{electives.length}</b><span>Elective subjects in master ›</span></Link>
       </div>
+      {only && <div className="tile-filter">Showing: <b>{{ active: 'Active groups', inactive: 'Inactive groups', options: 'Groups with option subjects' }[only]}</b> ({shown.length}) <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all</button></div>}
 
       {electives.length === 0 && <div className="alert info">No elective subjects yet. Tick <b>Elective</b> on subjects in <Link to="/app/subject">Subject</Link> master first.</div>}
 

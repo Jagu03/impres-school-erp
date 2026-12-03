@@ -2,7 +2,7 @@ import { iconFor } from '../icons.js';
 import { DeleteDrawer, DeletedLog } from './ClassDelete.jsx';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorText } from '../api.js';
-import { GridTable, TypeBadge, YesNo, YesNoToggle, toneFor, useGrid } from './ui.jsx';
+import { GridTable, TypeBadge, YesNo, YesNoToggle, toneFor, useGrid, EditBtn, DeleteBtn } from './ui.jsx';
 import { Flash, confirm, warn } from './alerts.jsx';
 import { focusFirstError, tidy, validate } from './validation.js';
 import { DateInput, TimeInput } from './inputs.jsx';
@@ -23,7 +23,7 @@ export function useLookups(names) {
 
 export function Field({ field, value, onChange, lookups, error, onBlur }) {
   // native "required" stays off: the validation messages (components/validation.js) explain the problem instead
-  const common = { disabled: field.readOnly, 'aria-invalid': error ? 'true' : undefined, 'aria-required': field.required || undefined, onBlur };
+  const common = { disabled: field.readOnly, 'aria-invalid': error ? 'true' : undefined, 'aria-required': field.required || undefined, onBlur, placeholder: field.placeholder };
   let input;
   switch (field.type) {
     case 'checkbox':
@@ -92,7 +92,9 @@ export function Field({ field, value, onChange, lookups, error, onBlur }) {
   }
   return (
     <label className={`${field.wide ? 'wide' : ''} ${error ? 'field-invalid' : ''}`}>
-      <span className="field-label">{field.label}{field.required && <b className="req" aria-hidden="true">*</b>}</span>{input}
+      <span className="field-label">{field.label}{field.required && <b className="req" aria-hidden="true">*</b>}</span>
+      {/* optional icon inside the box (e.g. the Alumni contact links) */}
+      {field.icon ? <span className="field-ico"><i aria-hidden="true">{field.icon}</i>{input}</span> : input}
       {error ? <span className="field-error" role="alert">{error}</span> : field.hint && <span className="muted small">{field.hint}</span>}
     </label>
   );
@@ -183,8 +185,8 @@ function RecordCard({ row, fields, lookups, config, canEdit, onEdit, onDelete })
       {note && <p className="mp-note">{row[note.name]}</p>}
       {(canEdit || onDelete) && (
         <div className="mp-card-foot">
-          {canEdit && <button type="button" className="btn small" onClick={() => onEdit(row)}>Edit</button>}
-          {onDelete && <button type="button" className="btn small danger" onClick={() => onDelete(row)}>Delete</button>}
+          {canEdit && <EditBtn onClick={() => onEdit(row)} />}
+          {onDelete && <DeleteBtn onClick={() => onDelete(row)} />}
           {row.modifiedDateTime || row.createdDateTime
             ? <span className="muted small">Updated {fmtDate(row.modifiedDateTime ?? row.createdDateTime)}</span> : null}
         </div>
@@ -342,13 +344,28 @@ export default function MasterPage({ config, rights }) {
               {Object.keys(fieldErrors).length > 0 && (
                 <div className="alert error small">{Object.keys(fieldErrors).length} field{Object.keys(fieldErrors).length > 1 ? 's need' : ' needs'} attention.</div>
               )}
-              <div className="form-grid drawer-grid">
-                {mainFields.map((f) => (
-                  <Field key={f.name} field={f} value={editing[f.name]} lookups={lookups} error={fieldErrors[f.name]}
-                    onChange={(v) => change(f.name, v)}
-                    onBlur={() => { const m = check(editing)[f.name]; setFieldErrors((x) => { const n = { ...x }; if (m) n[f.name] = m; else delete n[f.name]; return n; }); }} />
-                ))}
-              </div>
+              {/* fields with `section: { title, icon, color }` start a coloured group; screens without sections show one grid as before */}
+              {mainFields.reduce((groups, f) => {
+                if (f.section || !groups.length) groups.push({ section: f.section ?? null, fields: [] });
+                groups[groups.length - 1].fields.push(f);
+                return groups;
+              }, []).map((g, gi) => {
+                const grid = (
+                  <div className="form-grid drawer-grid">
+                    {g.fields.map((f) => (
+                      <Field key={f.name} field={f} value={editing[f.name]} lookups={lookups} error={fieldErrors[f.name]}
+                        onChange={(v) => change(f.name, v)}
+                        onBlur={() => { const m = check(editing)[f.name]; setFieldErrors((x) => { const n = { ...x }; if (m) n[f.name] = m; else delete n[f.name]; return n; }); }} />
+                    ))}
+                  </div>
+                );
+                return g.section ? (
+                  <section key={gi} className="drawer-sec" style={{ '--sec': g.section.color ?? 'var(--primary)' }}>
+                    <h4><span aria-hidden="true">{g.section.icon}</span>{g.section.title}</h4>
+                    {grid}
+                  </section>
+                ) : <div key={gi}>{grid}</div>;
+              })}
               {toggleFields.length > 0 && (
                 <div className="drawer-toggles">
                   <div className="lp-sec">Options</div>
@@ -396,7 +413,7 @@ export default function MasterPage({ config, rights }) {
           {view === 'table' ? (
             <GridTable grid={grid} rowKey={(r) => r[config.key]} rowClass={(r) => (r.isActive === false ? 'row-muted' : '')}
               loading={!loaded} total={rows.length}
-              actions={rights.canEdit || canDelete ? (r) => <>{rights.canEdit && <button className="btn small" onClick={() => openEdit(r)}>Edit</button>} {canDelete && <button className="btn small danger" onClick={() => setDeleting(r)}>Delete</button>}</> : null}
+              actions={rights.canEdit || canDelete ? (r) => <>{rights.canEdit && <EditBtn onClick={() => openEdit(r)} />} {canDelete && <DeleteBtn onClick={() => setDeleting(r)} />}</> : null}
               actionsLabel="Actions" />
           ) : (
             <div className="mp-grid">

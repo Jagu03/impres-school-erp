@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DeleteBtn } from '../components/ui.jsx';
 import { api, errorText } from '../api.js';
 import { Flash, confirm, saved } from '../components/alerts.jsx';
 import Drawer from '../components/Drawer.jsx';
@@ -61,15 +62,87 @@ function useRouteLayer(stops, setting, onlyRouteIds) {
 }
 
 /* ------------------------------------------------------------------------------------------------------ live */
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const compass = (deg) => (deg == null ? '—' : `${COMPASS[Math.round(Number(deg) / 45) % 8]} (${Math.round(Number(deg))}°)`);
+
+/** Speedometer: 0 to max km/h, red above the speed limit. */
+function Gauge({ speed, limit, max, live }) {
+  const a = (v) => Math.PI * (1 - Math.min(Math.max(v, 0), max) / max);   // 0 = left, max = right
+  const pt = (v, r) => [60 + r * Math.cos(a(v)), 62 - r * Math.sin(a(v))];
+  const arc = (v1, v2, r) => { const [x1, y1] = pt(v1, r), [x2, y2] = pt(v2, r); return `M${x1},${y1} A${r},${r} 0 0 1 ${x2},${y2}`; };
+  const [nx, ny] = pt(speed ?? 0, 40);
+  const over = speed != null && speed > limit;
+  return (
+    <svg viewBox="0 0 120 72" className="spd-gauge" role="img" aria-label={`${speed ?? 0} km/h`}>
+      <path d={arc(0, limit, 48)} stroke="#16a34a" strokeWidth="9" fill="none" strokeLinecap="round" opacity=".85" />
+      <path d={arc(limit, max, 48)} stroke="#dc2626" strokeWidth="9" fill="none" strokeLinecap="round" opacity=".85" />
+      {[0, 20, 40, 60, 80, 100, 120].filter((t) => t <= max).map((t) => { const [x, y] = pt(t, 34); return <text key={t} x={x} y={y + 3} textAnchor="middle" className="spd-tick">{t}</text>; })}
+      <line x1="60" y1="62" x2={nx} y2={ny} stroke={over ? '#dc2626' : live ? '#0f172a' : '#94a3b8'} strokeWidth="3.5" strokeLinecap="round" />
+      <circle cx="60" cy="62" r="5" fill={over ? '#dc2626' : '#0f172a'} />
+    </svg>
+  );
+}
+
+/** Speed and position panel of the selected bus (on the map, like a navigation app). */
+function SpeedPanel({ v, limit, near, radius, follow, setFollow, onClose, onHistory }) {
+  const [trail, setTrail] = useState(null);
+  useEffect(() => {
+    let off = false;
+    const get = () => api.get('/transport/gps/trail', { params: { vehicleId: v.vehicleId, date: isoDate(), session: 'All' } }).then((r) => { if (!off) setTrail(r.data); }).catch(() => { if (!off) setTrail([]); });
+    get();
+    const t = setInterval(get, 60000);
+    return () => { off = true; clearInterval(t); };
+  }, [v.vehicleId]);
+  const live = v.gpsStatus === 'Moving' || v.gpsStatus === 'Stopped';
+  const speed = live ? Math.round(Number(v.speedKmh ?? 0)) : null;
+  const pts = (trail ?? []).filter((p) => p.speedKmh != null);
+  const top = pts.reduce((m, p) => Math.max(m, Number(p.speedKmh)), 0);
+  const overN = pts.filter((p) => Number(p.speedKmh) > limit).length;
+  let km = 0; for (let i = 1; i < (trail ?? []).length; i++) km += metres([Number(trail[i - 1].latitude), Number(trail[i - 1].longitude)], [Number(trail[i].latitude), Number(trail[i].longitude)]);
+  const recent = pts.slice(-40).map((p) => Number(p.speedKmh));
+  const maxG = Math.max(80, Math.ceil((Math.max(limit, top, speed ?? 0) + 10) / 20) * 20);
+  const spark = recent.length > 1 ? recent.map((s, i) => `${(i / (recent.length - 1)) * 100},${30 - (Math.min(s, maxG) / maxG) * 28}`).join(' ') : null;
+  const p = pos(v);
+  return (
+    <div className={`osm-ctl spd ${speed != null && speed > limit ? 'over' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
+      <header><b>🚌 {v.vehicleName}</b><span className="tp-plate">{v.registrationNo}</span><button type="button" className="spd-x" onClick={onClose} aria-label="Close">×</button></header>
+      <div className="spd-main">
+        <Gauge speed={speed} limit={limit} max={maxG} live={live} />
+        <div className="spd-num"><b>{speed ?? '—'}</b><span>km/h</span></div>
+      </div>
+      <div className={`spd-state s-${v.gpsStatus.replace(' ', '')}`}>{speed != null && speed > limit ? `⚠ Over the ${limit} km/h limit` : v.gpsStatus === 'Moving' ? `Moving · heading ${compass(v.heading)}` : v.gpsStatus === 'Stopped' ? 'Stopped' : v.gpsStatus === 'Offline' ? `Offline · last position ${ago(v.ageSeconds)}` : 'No position received yet'}</div>
+      {spark && <svg viewBox="0 0 100 32" preserveAspectRatio="none" className="spd-spark" aria-label="Speed in the last positions"><line x1="0" x2="100" y1={30 - (limit / maxG) * 28} y2={30 - (limit / maxG) * 28} stroke="#dc2626" strokeDasharray="3 3" strokeWidth=".8" /><polyline points={spark} fill="none" stroke="#2563eb" strokeWidth="1.6" vectorEffect="non-scaling-stroke" /></svg>}
+      <dl className="spd-facts">
+        <div><dt>Updated</dt><dd>{ago(v.ageSeconds)}</dd></div>
+        <div><dt>Top today</dt><dd>{pts.length ? `${Math.round(top)} km/h` : '—'}</dd></div>
+        <div><dt>Distance today</dt><dd>{trail ? `${(km / 1000).toFixed(1)} km` : '…'}</dd></div>
+        <div><dt>Over limit today</dt><dd className={overN ? 'bad' : ''}>{trail ? `${overN} time${overN === 1 ? '' : 's'}` : '…'}</dd></div>
+        <div className="wide"><dt>Where</dt><dd>{near ? (near.d <= radius ? `At ${near.name}` : `${(near.d / 1000).toFixed(1)} km from ${near.name}`) : '—'}</dd></div>
+        <div className="wide"><dt>Driver</dt><dd>{v.substituteName ? `${v.substituteName} (for ${v.driverName})` : v.driverName ?? '—'}{(v.substituteContact ?? v.driverContact) ? ` · 📞 ${v.substituteContact ?? v.driverContact}` : ''}</dd></div>
+      </dl>
+      <div className="spd-acts">
+        <button type="button" className={`btn small ${follow ? 'primary' : ''}`} onClick={() => setFollow(!follow)} aria-pressed={follow}>{follow ? '🎯 Following' : '🎯 Follow bus'}</button>
+        {p && <a className="btn small" href={`https://www.google.com/maps?q=${p[0]},${p[1]}`} target="_blank" rel="noreferrer">Open in Google Maps</a>}
+        <button type="button" className="btn small" onClick={onHistory}>Trip history</button>
+      </div>
+    </div>
+  );
+}
+
 function Live({ data, reload, onHistory }) {
   const [selId, setSelId] = useState(null);
   const [fitKey, setFitKey] = useState('all');
-  const vehicles = data.vehicles ?? [];
-  const sel = vehicles.find((v) => v.vehicleId === selId);
+  const [follow, setFollow] = useState(true);
+  const [only, setOnly] = useState('');   // status filter from the tiles
+  const allVehicles = data.vehicles ?? [];
+  const vehicles = allVehicles.filter((v) => !only || (only === 'Over' ? v.overSpeed : v.gpsStatus === only));
+  const sel = allVehicles.find((v) => v.vehicleId === selId);
   const layer = useRouteLayer(data.stops, data.setting, sel?.routeId ? [sel.routeId] : null);
   const radius = Number(data.setting?.stopRadiusM ?? 150);
-  const counts = Object.fromEntries(['Moving', 'Stopped', 'Offline', 'No signal'].map((k) => [k, vehicles.filter((v) => v.gpsStatus === k).length]));
-  const overSpeed = vehicles.filter((v) => v.overSpeed).length;
+  const counts = Object.fromEntries(['Moving', 'Stopped', 'Offline', 'No signal'].map((k) => [k, allVehicles.filter((v) => v.gpsStatus === k).length]));
+  const overSpeed = allVehicles.filter((v) => v.overSpeed).length;
+  const limit = Number(data.setting?.overSpeedKmh ?? 50);
+  const select = (id) => { setSelId(id); setFollow(true); setFitKey(String(Date.now())); };
   const unplaced = (data.stops ?? []).filter((s) => !pos(s)).length;
   const near = (v) => {
     const p = pos(v);
@@ -80,7 +153,7 @@ function Live({ data, reload, onHistory }) {
   };
   const markers = [...layer.markers, ...vehicles.filter((v) => pos(v)).map((v) => ({
     id: `veh-${v.vehicleId}`, lat: Number(v.latitude), lng: Number(v.longitude), z: v.vehicleId === selId ? 9 : 6,
-    title: `${v.vehicleName} (${v.registrationNo}) · ${v.gpsStatus} · ${ago(v.ageSeconds)}`, onClick: () => { setSelId(v.vehicleId); },
+    title: `${v.vehicleName} (${v.registrationNo}) · ${v.gpsStatus} · ${ago(v.ageSeconds)}`, onClick: () => select(v.vehicleId),
     node: <VehiclePin v={v} selected={v.vehicleId === selId} />,
   }))];
   const fitPts = sel && pos(sel) ? [pos(sel)] : [...vehicles.map((v) => pos(v)), ...(data.stops ?? []).map((s) => pos(s)), layer.school].filter(Boolean);
@@ -88,16 +161,20 @@ function Live({ data, reload, onHistory }) {
   return (
     <>
       <div className="gps-tiles">
-        {[['Moving', counts.Moving, '#16a34a'], ['Stopped', counts.Stopped, '#d97706'], ['Offline', counts.Offline, '#64748b'], ['No signal yet', counts['No signal'], '#94a3b8'], ['Over speed now', overSpeed, '#dc2626']].map(([l, v, c]) => (
-          <div key={l} className="gps-tile" style={{ '--t': c }}><b>{v}</b><span>{l}</span></div>
+        {[['Moving', 'Moving', counts.Moving, '#16a34a'], ['Stopped', 'Stopped', counts.Stopped, '#d97706'], ['Offline', 'Offline', counts.Offline, '#64748b'], ['No signal', 'No signal yet', counts['No signal'], '#94a3b8'], ['Over', 'Over speed now', overSpeed, '#dc2626']].map(([k, l, v, c]) => (
+          <button key={k} type="button" className={`gps-tile ${only === k ? 'on' : ''}`} style={{ '--t': c }} onClick={() => { setOnly(only === k ? '' : k); setFitKey(String(Date.now())); }}
+            aria-pressed={only === k} title={only === k ? 'Show all vehicles' : `Show only: ${l}`}><b>{v}</b><span>{l}</span></button>
         ))}
+        {only && <button type="button" className="link-btn" onClick={() => { setOnly(''); setFitKey(String(Date.now())); }}>Show all</button>}
         <span className="muted small gps-upd">Updated {fmtTime(String(data.now).slice(11, 16))} · every 10 s <button type="button" className="link-btn" onClick={reload}>Refresh</button></span>
       </div>
       {unplaced > 0 && <div className="card tp-note">📍 {unplaced} pickup point{unplaced === 1 ? ' has' : 's have'} no map location yet. Place them in GPS Setup → Pickup point locations.</div>}
       <div className="gps-layout">
         <div className="card gps-mapcard">
-          <OsmMap center={center} zoom={13} markers={markers} lines={layer.lines} fit={fitPts} fitKey={`${fitKey}-${selId ?? 'all'}`} height={560}>
-            {sel && <button type="button" className="osm-ctl gps-showall" onClick={() => { setSelId(null); setFitKey(String(Date.now())); }}>Show all vehicles</button>}
+          <OsmMap center={center} zoom={13} markers={markers} lines={layer.lines} fit={fitPts} fitKey={`${fitKey}-${selId ?? 'all'}`} height={600}
+            panTo={follow && sel ? pos(sel) : null} panKey={follow && sel ? `${sel.vehicleId}-${sel.recordedAt}` : 'none'}>
+            {sel && <button type="button" className="osm-ctl gps-showall" onClick={() => { setSelId(null); setFitKey(String(Date.now())); }}>← Show all vehicles</button>}
+            {sel && <SpeedPanel v={sel} limit={limit} near={near(sel)} radius={radius} follow={follow} setFollow={setFollow} onClose={() => { setSelId(null); setFitKey(String(Date.now())); }} onHistory={() => onHistory(sel.vehicleId)} />}
           </OsmMap>
         </div>
         <aside className="gps-side">
@@ -106,7 +183,7 @@ function Live({ data, reload, onHistory }) {
             const [color, tone] = STATUS[v.gpsStatus] ?? STATUS.Offline;
             return (
               <article key={v.vehicleId} className={`card gps-veh ${v.vehicleId === selId ? 'on' : ''}`} style={{ '--pc': v.overSpeed ? '#dc2626' : color }}
-                onClick={() => { setSelId(v.vehicleId === selId ? null : v.vehicleId); setFitKey(String(Date.now())); }}>
+                onClick={() => (v.vehicleId === selId ? (setSelId(null), setFitKey(String(Date.now()))) : select(v.vehicleId))}>
                 <header>
                   <b>{v.vehicleName}</b> <span className="tp-plate">{v.registrationNo}</span>
                   {v.gpsSource && <span className="gps-src" title={v.gpsSource === 'Phone' ? "Position from the driver's phone" : 'Position from the GPS device'}>{v.gpsSource === 'Phone' ? '📱' : '📡'}</span>}
@@ -130,7 +207,7 @@ function Live({ data, reload, onHistory }) {
               </article>
             );
           })}
-          {!vehicles.length && <div className="card muted center">No active vehicles.</div>}
+          {!vehicles.length && <div className="card muted center">{only ? 'No vehicle in this status now.' : 'No active vehicles.'}</div>}
         </aside>
       </div>
     </>
@@ -360,7 +437,7 @@ function StopPlaces({ data, canEdit, reload }) {
               {pos(s) && <div className="muted small">{Number(s.latitude).toFixed(5)}, {Number(s.longitude).toFixed(5)}</div>}
               {canEdit && <div className="tc-acts">
                 <button type="button" className={`btn small ${pick?.stopId === s.stopId ? 'primary' : ''}`} onClick={() => setPick(pick?.stopId === s.stopId ? null : s)}>{pos(s) ? 'Move on map' : 'Place on map'}</button>
-                {pos(s) && <button type="button" className="btn small" onClick={() => place(s, null, null)} disabled={busy}>Remove</button>}
+                {pos(s) && <DeleteBtn label="Remove from map" onClick={() => place(s, null, null)} disabled={busy} />}
               </div>}
             </article>
           ))}

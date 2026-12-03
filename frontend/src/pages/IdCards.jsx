@@ -6,11 +6,61 @@ import { useLookups } from '../components/MasterPage.jsx';
 import Drawer from '../components/Drawer.jsx';
 import { AuthImg, photoUrl } from '../components/photo.jsx';
 import { SchoolLogo, useSchoolProfile } from '../components/schoolProfile.jsx';
-import { CARD_FIELDS, FIELD_LABEL, buildIdCardsPdf, fieldValue } from '../components/idCardPdf.js';
+import { CARD_FIELDS, FIELD_LABEL, buildIdCardsPdf, fieldValue, rowFields } from '../components/idCardPdf.js';
 import { downloadBytes } from '../components/letterPdf.js';
+import { formatRollCode, useRollPattern } from '../components/rollCode.js';
 
-const SAMPLE = { studentId: 0, studentType: 'Hosteller', studentName: 'Adhira R', className: 'I', sectionName: 'A', rollNo: 1, admissionNo: 'ADM2026-0001', dob: '2020-02-17', bloodGroup: 'B+', fatherName: 'Ramesh K', motherName: 'Priya R', mobileNo: '98xxxxxx10', address: '12, Gandhi Street, Coimbatore', yearName: '2026-2027' };
-const BLANK = { templateName: '', orientation: 'Portrait', primaryColor: '#1D4ED8', accentColor: '#F59E0B', titleText: 'STUDENT IDENTITY CARD', fields: 'class,rollNo,admissionNo,dob,bloodGroup,fatherName,mobile', validityText: 'Valid for 2026-2027', signatureLabel: 'Principal', printBack: true, backText: '', isDefault: false, isActive: true };
+const SAMPLE = { studentId: 0, studentType: 'Hosteller', studentName: 'Adhira R', className: 'I', sectionName: 'A', rollNo: 1, admissionNo: 'ADM2026-0001', dob: '2020-02-17', bloodGroup: 'B+', fatherName: 'Ramesh K', motherName: 'Priya R', mobileNo: '98xxxxxx10', fatherMobileNo: '98xxxxxx10', motherMobileNo: '97xxxxxx22', address: '12, Gandhi Street, Coimbatore', yearName: '2026-2027' };
+const ALL_KEYS = CARD_FIELDS.map(([k]) => k);
+const ICON = { class: '🏫', className: '🏫', section: '🔤', rollNo: '#️⃣', rollCode: '🏷️', admissionNo: '🆔', dob: '🎂', bloodGroup: '🩸', fatherName: '👨', motherName: '👩', fatherMobile: '📱', motherMobile: '📱', mobile: '📞', address: '🏠', year: '📅', studentType: '🛏️' };
+
+/**
+ * Choose and arrange the details on the card: drag a detail from "Available" onto "On the card" (or tap it), drag the chosen
+ * ones to change their order, ✕ to take one off. ↑ / ↓ do the same for keyboards and touch screens. The order is the print order.
+ */
+function FieldArranger({ value, onChange }) {
+  const chosen = String(value ?? '').split(',').map((x) => x.trim()).filter((x) => ALL_KEYS.includes(x));
+  const free = ALL_KEYS.filter((k) => !chosen.includes(k));
+  const [drag, setDrag] = useState(null);       // { key, from: 'free' | 'on' }
+  const [over, setOver] = useState(null);       // index in chosen to drop before (chosen.length = end)
+  const set = (list) => onChange(list.join(','));
+  const placeAt = (key, at) => { const l = chosen.filter((k) => k !== key); l.splice(Math.min(at, l.length), 0, key); set(l); };
+  const move = (i, d) => { const j = i + d; if (j < 0 || j >= chosen.length) return; const l = [...chosen]; [l[i], l[j]] = [l[j], l[i]]; set(l); };
+  const start = (key, from) => (e) => { setDrag({ key, from }); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', key); };
+  const end = () => { setDrag(null); setOver(null); };
+  const dropOn = (at) => (e) => { e.preventDefault(); const key = drag?.key ?? e.dataTransfer.getData('text/plain'); if (key) placeAt(key, at); end(); };
+  const Chip = ({ k }) => <><span aria-hidden="true">{ICON[k]}</span>{CARD_FIELDS.find(([x]) => x === k)?.[1]}</>;
+  return (
+    <div className="fa">
+      <div className="fa-col">
+        <div className="fa-head">Available details <span className="muted small">drag across, or tap</span></div>
+        <div className={`fa-list free ${drag?.from === 'on' ? 'target' : ''}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (drag?.from === 'on') set(chosen.filter((k) => k !== drag.key)); end(); }}>
+          {free.map((k) => <button key={k} type="button" className="fa-item" draggable onDragStart={start(k, 'free')} onDragEnd={end} onClick={() => set([...chosen, k])} title="Add to the card"><Chip k={k} /><span className="fa-add">＋</span></button>)}
+          {!free.length && <span className="muted small">All details are on the card.</span>}
+        </div>
+      </div>
+      <div className="fa-col">
+        <div className="fa-head">On the card <span className="muted small">in print order · {chosen.length}</span></div>
+        <div className={`fa-list on ${drag ? 'target' : ''}`} onDragOver={(e) => { e.preventDefault(); if (over == null) setOver(chosen.length); }} onDrop={dropOn(over ?? chosen.length)}>
+          {chosen.map((k, i) => (
+            <div key={k} className={`fa-item on ${over === i && drag ? 'gap' : ''} ${drag?.key === k ? 'dragging' : ''}`} draggable onDragStart={start(k, 'on')} onDragEnd={end}
+              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setOver(e.clientY < r.top + r.height / 2 ? i : i + 1); }} onDrop={(e) => { e.stopPropagation(); dropOn(over ?? i)(e); }}>
+              <span className="fa-grip" aria-hidden="true">⋮⋮</span><span className="fa-n">{i + 1}</span><Chip k={k} />
+              <span className="fa-acts">
+                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${FIELD_LABEL[k]} up`}>↑</button>
+                <button type="button" onClick={() => move(i, 1)} disabled={i === chosen.length - 1} aria-label={`Move ${FIELD_LABEL[k]} down`}>↓</button>
+                <button type="button" onClick={() => set(chosen.filter((x) => x !== k))} aria-label={`Remove ${FIELD_LABEL[k]}`}>✕</button>
+              </span>
+            </div>
+          ))}
+          {drag && over === chosen.length && <div className="fa-drop-end">Drop here</div>}
+          {!chosen.length && <span className="muted small">Drag details here.</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+const BLANK = { templateName: '', orientation: 'Portrait', primaryColor: '#1D4ED8', accentColor: '#F59E0B', titleText: 'STUDENT IDENTITY CARD', fields: 'className,section,rollCode,dob,fatherName,fatherMobile,address', validityText: 'Valid for 2026-2027', signatureLabel: 'Principal', printBack: true, backText: '', isDefault: false, isActive: true };
 const PRESETS = [['#1D4ED8', '#F59E0B'], ['#047857', '#FBBF24'], ['#7C3AED', '#F472B6'], ['#B91C1C', '#1F2937'], ['#0F766E', '#F97316'], ['#111827', '#EAB308']];
 
 /** Crops a photo to the card's photo shape (46:54) and returns JPEG bytes. */
@@ -58,8 +108,8 @@ export function CardPreview({ t, s, school, side = 'front' }) {
         <span className="idc-title">{t.titleText}</span>
         <div className="idc-photo">{s.studentId ? <AuthImg url={photoUrl('student', s.studentId, s.photoPath)} alt="" fallback={<span>{s.studentName?.[0]}</span>} /> : <span>{s.studentName?.[0]}</span>}</div>
         <div className="idc-info">
-          <b className="idc-name">{s.studentName}</b><span className={`idc-type ${s.studentType === 'Hosteller' ? 'h' : 'd'}`}>{s.studentType === 'Hosteller' ? 'HOSTELLER' : 'DAY SCHOLAR'}</span>
-          {fields.map((k) => { const v = fieldValue(s, k); return v ? <div key={k} className="idc-row"><span>{FIELD_LABEL[k] ?? k}</span><b>{v}</b></div> : null; })}
+          <b className="idc-name">{s.studentName}</b>{fields.includes('studentType') && <span className={`idc-type ${s.studentType === 'Hosteller' ? 'h' : 'd'}`}>{s.studentType === 'Hosteller' ? 'HOSTELLER' : 'DAY SCHOLAR'}</span>}
+          {rowFields(fields).map((k) => { const v = fieldValue(s, k); return v ? <div key={k} className="idc-row"><span>{FIELD_LABEL[k] ?? k}</span><b>{v}</b></div> : null; })}
         </div>
       </div>
       <div className="idc-foot"><span>{t.validityText}</span><b>{t.signatureLabel}</b></div>
@@ -98,8 +148,10 @@ export default function IdCards({ rights }) {
   }, [csa]);
 
   const t = (templates ?? []).find((x) => String(x.idCardTemplateId) === tid);
-  const sample = students?.[0] ?? SAMPLE;
-  const list = students ?? [];
+  const [rollPattern] = useRollPattern();
+  const withCode = (s) => ({ ...s, rollCode: formatRollCode(rollPattern, s) });
+  const sample = withCode(students?.[0] ?? SAMPLE);
+  const list = (students ?? []).map(withCode);
   const canDesign = rights.canAdd || rights.canEdit;
 
   async function saveTemplate(e) {
@@ -137,8 +189,6 @@ export default function IdCards({ rights }) {
   const toggle = (id) => { const n = new Set(picked); if (n.has(id)) n.delete(id); else n.add(id); setPicked(n); };
   const noPhoto = list.filter((s) => !s.photoPath).length;
   const setF = (k, v) => setForm({ ...form, [k]: v });
-  const fieldSet = new Set(String(form?.fields ?? '').split(',').filter(Boolean));
-  const toggleField = (k) => { const n = new Set(fieldSet); if (n.has(k)) n.delete(k); else n.add(k); setF('fields', CARD_FIELDS.map(([x]) => x).filter((x) => n.has(x)).join(',')); };
 
   return (
     <div className="idp">
@@ -212,7 +262,7 @@ export default function IdCards({ rights }) {
               </div>
               <div className="idp-presets">{PRESETS.map(([p, a]) => <button key={p} type="button" className="idp-sw btn-sw" style={{ background: `linear-gradient(135deg, ${p} 60%, ${a} 60%)` }} aria-label={`Colours ${p} and ${a}`} onClick={() => setForm({ ...form, primaryColor: p, accentColor: a })} />)}</div>
               <div className="lp-sec">Details to print</div>
-              <div className="hw-quick">{CARD_FIELDS.map(([k, l]) => <button key={k} type="button" className={`chip ${fieldSet.has(k) ? 'on' : ''}`} onClick={() => toggleField(k)}>{fieldSet.has(k) ? '✓ ' : ''}{l}</button>)}</div>
+              <FieldArranger value={form.fields} onChange={(v) => setF('fields', v)} />
               <div className="form-grid drawer-grid">
                 <label>Validity text<input maxLength={60} value={form.validityText} onChange={(e) => setF('validityText', e.target.value)} placeholder="Valid for 2026-2027" /></label>
                 <label>Signature label<input maxLength={60} value={form.signatureLabel} onChange={(e) => setF('signatureLabel', e.target.value)} placeholder="Principal" /></label>

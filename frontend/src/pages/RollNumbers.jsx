@@ -3,6 +3,34 @@ import { api, errorText } from '../api.js';
 import { Flash, confirm, toast, warn } from '../components/alerts.jsx';
 import { useLookups } from '../components/MasterPage.jsx';
 import { fmtDate } from '../format.js';
+import { ROLL_TOKENS, formatRollCode, splitClassSection, useRollPattern } from '../components/rollCode.js';
+
+/** Roll code format (e.g. 11C-001): the pattern with a live example; saved for the whole school. */
+function RollCodeCard({ canEdit, sectionName }) {
+  const [pattern, setPattern] = useRollPattern();
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const value = draft ?? pattern;
+  const cs = splitClassSection(sectionName || 'Class 11 - C (2026-27)');
+  const example = [1, 2, 3].map((n) => formatRollCode(value, { ...cs, rollNo: n })).join(', ');
+  async function save() {
+    setBusy(true);
+    try { const { data } = await api.put('/roll-code', { pattern: value }); setPattern(value); setDraft(null); toast(data.message); }
+    catch (e) { warn(errorText(e), 'Could not save'); } finally { setBusy(false); }
+  }
+  return (
+    <div className="card rn-code">
+      <div className="lp-sec">Roll code format</div>
+      <div className="rn-code-row">
+        <label>Pattern<input value={value} maxLength={60} disabled={!canEdit} onChange={(e) => setDraft(e.target.value)} aria-label="Roll code pattern" /></label>
+        {canEdit && <div className="rn-tokens">{ROLL_TOKENS.map(([t, l]) => <button key={t} type="button" className="chip" title={`Add ${t}`} onClick={() => setDraft(`${value}${t}`)}>{l}</button>)}</div>}
+        <div className="rn-example"><span className="muted small">Example for {cs.className} - {cs.sectionName}:</span> <b>{example || '—'}</b></div>
+        {canEdit && draft != null && draft !== pattern && <><button type="button" className="btn" onClick={() => setDraft(null)}>Undo</button><button type="button" className="btn primary" disabled={busy} onClick={save}>Save format</button></>}
+      </div>
+      <p className="muted small">The roll number stays a number (1, 2, 3…). The code is shown on lists, ID cards and reports. Each section counts from its own start, so 11A-001, 11B-001 and 11C-001 can all exist.</p>
+    </div>
+  );
+}
 
 const ORDERS = [
   ['name', 'Name (A–Z)'], ['admissionNo', 'Admission number'], ['admissionDate', 'Admission date (earliest first)'],
@@ -60,6 +88,10 @@ export default function RollNumbers({ rights }) {
 
   async function save() {
     if (dupes.size) { warn(`Roll number ${[...dupes].join(', ')} is given to more than one student.`, 'Please check'); return; }
+    const vals = Object.values(rolls).filter((v) => v !== '' && v != null).map(Number);
+    if (vals.some((v) => !Number.isInteger(v) || v < 1)) { warn('Roll numbers start from 1 (whole numbers only).', 'Please check'); return; }
+    const digits = (pattern.match(/\{roll:(0+)\}/)?.[1] ?? '').length;
+    if (digits && vals.some((v) => String(v).length > digits)) { warn(`The roll code format has ${digits} digits, so roll numbers can go up to ${'9'.repeat(digits)}.`, 'Please check'); return; }
     if (!(await confirm({ title: `Save ${changed} roll number change${changed === 1 ? '' : 's'}?`, text: 'Attendance, marks and reports use these numbers from now on.', confirmText: 'Save', icon: 'question' }))) return;
     setBusy(true);
     try {
@@ -68,8 +100,16 @@ export default function RollNumbers({ rights }) {
     } catch (e) { warn(errorText(e), 'Could not save'); } finally { setBusy(false); }
   }
 
-  const sorted = [...list].sort((a, b) => (Number(rolls[a.studentId]) || 9999) - (Number(rolls[b.studentId]) || 9999) || byName(a, b));
+  // tile filter (only what is shown; generating and saving always use the whole class): with | without | repeated | Male | Female
+  const [only, setOnly] = useState('');
+  const has = (s) => rolls[s.studentId] !== '' && rolls[s.studentId] != null;
+  const inTile = (s) => !only || (only === 'with' ? has(s) : only === 'without' ? !has(s) : only === 'repeated' ? has(s) && dupes.has(String(rolls[s.studentId])) : s.gender === only);
+  const tile = (k) => setOnly(only === k ? '' : k);
+  const sorted = [...list].filter(inTile).sort((a, b) => (Number(rolls[a.studentId]) || 9999) - (Number(rolls[b.studentId]) || 9999) || byName(a, b));
   const cls = sections.find((x) => String(x.id) === csa)?.name;
+  const [pattern] = useRollPattern();
+  const csParts = splitClassSection(cls ?? '');
+  const codeOf = (roll) => (roll === '' || roll == null ? '' : formatRollCode(pattern, { ...csParts, rollNo: roll }));
 
   return (
     <div className="rn">
@@ -82,11 +122,16 @@ export default function RollNumbers({ rights }) {
       <Flash error={error} />
 
       <div className="hw-tiles">
-        <div className="hw-tile static" style={{ '--c': '#2457c5' }}><b>{list.length}</b><span>Students in {cls ?? 'the class'}</span></div>
-        <div className="hw-tile static" style={{ '--c': '#1f8a4c' }}><b>{list.length - missing}</b><span>With a roll number</span></div>
-        <div className="hw-tile static" style={{ '--c': missing ? '#c2410c' : '#64748b' }}><b>{missing}</b><span>Without a roll number</span></div>
-        <div className="hw-tile static" style={{ '--c': dupes.size ? '#c4372f' : '#64748b' }}><b>{dupes.size}</b><span>Repeated numbers</span></div>
+        <button type="button" className={`hw-tile ${!only ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => setOnly('')} aria-pressed={!only}><b>{list.length}</b><span>Students in {cls ?? 'the class'}</span></button>
+        <button type="button" className={`hw-tile ${only === 'Male' ? 'on' : ''}`} style={{ '--c': '#1d4ed8' }} onClick={() => tile('Male')} aria-pressed={only === 'Male'}><b>{list.filter((s) => s.gender === 'Male').length}</b><span>Boys</span></button>
+        <button type="button" className={`hw-tile ${only === 'Female' ? 'on' : ''}`} style={{ '--c': '#be185d' }} onClick={() => tile('Female')} aria-pressed={only === 'Female'}><b>{list.filter((s) => s.gender === 'Female').length}</b><span>Girls</span></button>
+        <button type="button" className={`hw-tile ${only === 'with' ? 'on' : ''}`} style={{ '--c': '#1f8a4c' }} onClick={() => tile('with')} aria-pressed={only === 'with'}><b>{list.length - missing}</b><span>With a roll number</span></button>
+        <button type="button" className={`hw-tile ${only === 'without' ? 'on' : ''}`} style={{ '--c': missing ? '#c2410c' : '#64748b' }} onClick={() => tile('without')} aria-pressed={only === 'without'}><b>{missing}</b><span>Without a roll number</span></button>
+        <button type="button" className={`hw-tile ${only === 'repeated' ? 'on' : ''}`} style={{ '--c': dupes.size ? '#c4372f' : '#64748b' }} onClick={() => tile('repeated')} aria-pressed={only === 'repeated'}><b>{dupes.size}</b><span>Repeated numbers</span></button>
       </div>
+      {only && <div className="tile-filter">Showing: <b>{{ Male: 'Boys', Female: 'Girls', with: 'With a roll number', without: 'Without a roll number', repeated: 'Repeated numbers' }[only]}</b> ({sorted.length} of {list.length}) <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all</button></div>}
+
+      <RollCodeCard canEdit={!!rights.canEdit} sectionName={cls} />
 
       {rights.canEdit && (
         <div className="card rn-gen">
@@ -105,7 +150,7 @@ export default function RollNumbers({ rights }) {
       <div className="card me-card">
         <div className="table-wrap">
           <table className="me-table">
-            <thead><tr><th>Roll no</th><th>Student</th><th>Admission no</th><th>Admitted</th><th>Gender</th><th>Was</th></tr></thead>
+            <thead><tr><th>Roll no</th><th>Roll code</th><th>Student</th><th>Admission no</th><th>Admitted</th><th>Gender</th><th>Was</th></tr></thead>
             <tbody>
               {sorted.map((s) => {
                 const v = rolls[s.studentId] ?? '';
@@ -116,14 +161,16 @@ export default function RollNumbers({ rights }) {
                     <td><input type="number" min={1} max={999} className={`me-mark ${isDup ? 'input-bad' : ''}`} value={v} disabled={!rights.canEdit}
                       aria-label={`Roll number of ${s.studentName}`} onChange={(e) => setRolls({ ...rolls, [s.studentId]: e.target.value === '' ? '' : Math.max(0, Math.trunc(Number(e.target.value))) })} />
                       {isDup && <div className="field-error small">repeated</div>}</td>
+                    <td><b className="rn-code-val">{codeOf(v) || '—'}</b></td>
                     <td><div className="me-who"><span className={`se-av ${s.gender === 'Female' ? 'f' : ''}`}>{initials(s.studentName)}</span><b>{s.studentName}</b></div></td>
                     <td>{s.admissionNo}</td><td>{fmtDate(s.admissionDate)}</td><td>{s.gender}</td>
                     <td className="muted">{s.rollNo ?? '—'}</td>
                   </tr>
                 );
               })}
-              {rows && list.length === 0 && <tr><td colSpan={6} className="muted center">No students in this class-section.</td></tr>}
-              {!rows && <tr><td colSpan={6} className="muted center">Loading…</td></tr>}
+              {rows && list.length === 0 && <tr><td colSpan={7} className="muted center">No students in this class-section.</td></tr>}
+              {rows && list.length > 0 && sorted.length === 0 && <tr><td colSpan={7} className="muted center">No student in this group.</td></tr>}
+              {!rows && <tr><td colSpan={7} className="muted center">Loading…</td></tr>}
             </tbody>
           </table>
         </div>

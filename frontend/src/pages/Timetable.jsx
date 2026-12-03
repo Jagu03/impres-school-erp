@@ -6,7 +6,7 @@ import { Flash } from '../components/alerts.jsx';
 import { useAuth } from '../auth.jsx';
 import { useLookups } from '../components/MasterPage.jsx';
 import { dayColour, typeColours } from '../components/ui.jsx';
-import { fmtTimeRange } from '../format.js';
+import { fmtDate, fmtTimeRange } from '../format.js';
 
 const roomText = (no, name) => (no ? `Room ${no}${name && name !== no ? ` · ${name}` : ''}` : '');
 
@@ -281,6 +281,9 @@ function ClassTimetable({ canEdit }) {
 
   const teachersFor = (subjectId) => data.allotments.filter((a) => a.subjectId === subjectId);
   const hasEntry = sel && entriesAt(sel.day, sel.periodId).length > 0;
+  // finalized for a range that has not ended (Timetable Finalization): read-only
+  const locked = data?.locked;
+  const editable = canEdit && !locked;
 
   return (
     <>
@@ -288,7 +291,7 @@ function ClassTimetable({ canEdit }) {
         <select value={csId} onChange={(e) => setCsId(e.target.value)}>
           {(lookups['class-sections'] ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
-        {data && canEdit && view === 'grid' && <span className="muted small">Click a cell to set the subject, teacher and room{groups.length ? ', or split the class for an elective' : ''}.</span>}
+        {data && editable && view === 'grid' && <span className="muted small">Click a cell to set the subject, teacher and room{groups.length ? ', or split the class for an elective' : ''}.</span>}
         <div className="spacer" />
         {data && (
           <div className="segmented">
@@ -300,12 +303,19 @@ function ClassTimetable({ canEdit }) {
       </div>
       {!lookups['class-sections']?.length && <div className="alert info">No class-sections yet. Create them in Class-Section Allotment.</div>}
       <Flash error={error} notice={notice} />
+      {locked && (
+        <div className="alert info tt-lock">
+          <span>🔒 This timetable is <b>finalized</b> from {fmtDate(locked.fromDate)} to {fmtDate(locked.toDate)} and cannot be changed or deleted.
+            For a change on a day use the <Link to="/app/alt_timetable">Alternative Timetable</Link>.</span>
+          <Link className="btn small" to="/app/timetable_finalize">Timetable Finalization</Link>
+        </div>
+      )}
       {data && data.allotments.length === 0 && (
         <div className="alert info">No teacher is allotted a subject in this class yet. Add them in{' '}
           <Link to="/app/teacher_subject">Teacher-Subject Allotment</Link> first.</div>
       )}
 
-      {sel && (
+      {sel && !locked && (
         <form className="card form tt-editor" onSubmit={(e) => { e.preventDefault(); save(false); }}>
           <div className="tt-editor-head">
             <h3 style={{ margin: 0 }}>{sel.dayName}, {sel.periodName}</h3>
@@ -396,7 +406,7 @@ function ClassTimetable({ canEdit }) {
       )}
       {data && view === 'grid' && (
         <WeekGrid days={data.days} periods={data.periods} selected={sel}
-          onCellClick={canEdit ? pick : undefined}
+          onCellClick={editable ? pick : undefined}
           cellFor={(day, p) => {
             const es = entriesAt(day, p.periodId);
             if (es.length === 0) return null;

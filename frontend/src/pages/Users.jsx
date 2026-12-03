@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorText } from '../api.js';
 import { Flash, warn } from '../components/alerts.jsx';
 import { useLookups } from '../components/MasterPage.jsx';
-import { GridTable, TypeBadge, YesNo, YesNoToggle, useGrid } from '../components/ui.jsx';
+import { GridTable, TypeBadge, YesNo, YesNoToggle, useGrid, EditBtn } from '../components/ui.jsx';
 import Drawer from '../components/Drawer.jsx';
 import { fmtDateTime } from '../format.js';
 
@@ -103,7 +103,7 @@ export default function Users({ rights }) {
 
       {view === 'table' ? (
         <GridTable grid={grid} rowKey={(u) => u.userId} rowClass={(u) => (u.isActive ? '' : 'row-muted')} total={list.length}
-          actions={rights.canEdit ? (u) => <button className="btn small" onClick={() => open(u)}>Edit</button> : null} />
+          actions={rights.canEdit ? (u) => <EditBtn onClick={() => open(u)} /> : null} />
       ) : (
         <div className="mp-grid">
           {list.map((u) => (
@@ -122,7 +122,7 @@ export default function Users({ rights }) {
                 <dt>Last login</dt><dd>{u.lastLoginDateTime ? fmtDateTime(u.lastLoginDateTime) : <span className="muted">never</span>}</dd>
               </dl>
               <div className="mp-card-foot">
-                {rights.canEdit && <button type="button" className="btn small" onClick={() => open(u)}>Edit</button>}
+                {rights.canEdit && <EditBtn onClick={() => open(u)} />}
                 <span className={`mp-flag ${u.isActive ? '' : 'off'}`}>{u.isActive ? 'Active' : 'Inactive'}</span>
               </div>
             </article>

@@ -170,7 +170,9 @@ export function ClassTeachers({ rights }) {
   const changed = all.filter((c) => String(c.classTeacherStaffId ?? '') !== String(pick[c.classSectionAllotmentId] ?? ''));
   const uses = useMemo(() => Object.values(pick).reduce((m, v) => { if (v) m[v] = (m[v] ?? 0) + 1; return m; }, {}), [pick]);
   const none = all.filter((c) => !pick[c.classSectionAllotmentId]).length;
-  const list = all.filter((c) => (view === 'all' || (view === 'none' ? !pick[c.classSectionAllotmentId] : uses[pick[c.classSectionAllotmentId]] > 1)) && (!q.trim() || c.classSectionName.toLowerCase().includes(q.trim().toLowerCase())));
+  const inView = (c) => { const v = pick[c.classSectionAllotmentId]; return view === 'all' || (view === 'none' ? !v : view === 'assigned' ? !!v : uses[v] > 1); };
+  const list = all.filter((c) => inView(c) && (!q.trim() || c.classSectionName.toLowerCase().includes(q.trim().toLowerCase())));
+  const tile = (k) => setView(view === k ? 'all' : k);   // click a tile to filter, again to show all
   async function changeYear(v) { if (!changed.length || await confirm({ title: 'Discard changes?', text: `${changed.length} unsaved change(s).`, confirmText: 'Discard', danger: true })) { setRows(null); setYear(v); } }
   async function save() {
     setBusy(true);
@@ -185,11 +187,12 @@ export function ClassTeachers({ rights }) {
       <p className="muted small">Choose one teacher in each row, then Save once. Example: for 4th Standard find “Class 4 - A” and choose the teacher.</p>
       <Flash error={error} />
       <div className="hw-tiles">
-        <button type="button" className={`hw-tile ${view === 'all' ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => setView('all')}><b>{all.length}</b><span>Class-sections</span></button>
-        <div className="hw-tile static" style={{ '--c': '#1f8a4c' }}><b>{all.length - none}</b><span>Assigned</span></div>
-        <button type="button" className={`hw-tile ${view === 'none' ? 'on' : ''}`} style={{ '--c': '#c4372f' }} onClick={() => setView('none')}><b>{none}</b><span>Not assigned</span></button>
-        <button type="button" className={`hw-tile ${view === 'two' ? 'on' : ''}`} style={{ '--c': '#b7791f' }} onClick={() => setView('two')}><b>{all.filter((c) => uses[pick[c.classSectionAllotmentId]] > 1).length}</b><span>Teacher has two classes</span></button>
+        <button type="button" className={`hw-tile ${view === 'all' ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => setView('all')} aria-pressed={view === 'all'}><b>{all.length}</b><span>Class-sections</span></button>
+        <button type="button" className={`hw-tile ${view === 'assigned' ? 'on' : ''}`} style={{ '--c': '#1f8a4c' }} onClick={() => tile('assigned')} aria-pressed={view === 'assigned'}><b>{all.length - none}</b><span>Assigned</span></button>
+        <button type="button" className={`hw-tile ${view === 'none' ? 'on' : ''}`} style={{ '--c': '#c4372f' }} onClick={() => tile('none')} aria-pressed={view === 'none'}><b>{none}</b><span>Not assigned</span></button>
+        <button type="button" className={`hw-tile ${view === 'two' ? 'on' : ''}`} style={{ '--c': '#b7791f' }} onClick={() => tile('two')} aria-pressed={view === 'two'}><b>{all.filter((c) => uses[pick[c.classSectionAllotmentId]] > 1).length}</b><span>Teacher has two classes</span></button>
       </div>
+      {view !== 'all' && <div className="tile-filter">Showing: <b>{{ assigned: 'Assigned', none: 'Not assigned', two: 'Teacher has two classes' }[view]}</b> ({list.length}) <button type="button" className="link-btn" onClick={() => setView('all')}>Show all</button></div>}
       <div className="ct-grid">
         {list.map((c) => { const v = pick[c.classSectionAllotmentId] ?? ''; const dirty = changed.includes(c); return (
           <article key={c.classSectionAllotmentId} className={`ct-card ${v ? '' : 'none'} ${dirty ? 'dirty' : ''}`}>
@@ -201,7 +204,7 @@ export function ClassTeachers({ rights }) {
             </select>
             <div className="small">{!v ? <span className="tag bad">Not assigned</span> : uses[v] > 1 ? <span className="tag warn">also another class</span> : <span className="tag ok">Assigned</span>}{dirty && <span className="muted"> was {c.classTeacherName || 'none'}</span>}</div>
           </article>); })}
-        {rows && list.length === 0 && <div className="card mp-empty"><b>{all.length ? 'No class here' : 'No class-sections in this year'}</b></div>}
+        {rows && list.length === 0 && <div className="card mp-empty"><b>{!all.length ? 'No class-sections in this year' : view === 'none' ? '✅ Every class has a class teacher' : view === 'two' ? '✅ No teacher has two classes' : 'No class here'}</b></div>}
       </div>
       {changed.length > 0 && <div className="se-savebar"><span><b>{changed.length}</b> change{changed.length > 1 ? 's' : ''}</span><div className="spacer" /><button type="button" className="btn" onClick={load}>Undo</button><button type="button" className="btn primary" disabled={busy} onClick={save}>Save class teachers</button></div>}
       {history && <Drawer kicker="Class Teacher Assignment" title="History" onClose={() => setHistory(null)} footer={<><div className="spacer" /><button type="button" className="btn primary" onClick={() => setHistory(null)}>Close</button></>}>

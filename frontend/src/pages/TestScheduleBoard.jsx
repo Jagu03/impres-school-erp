@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { EditBtn } from '../components/ui.jsx';
 import { fmtDate, fmtTimeRange, isoDate } from '../format.js';
 
 /*
@@ -42,14 +43,16 @@ export function TestScheduleBoard({ rows, allRows, loaded, rights, onEdit, retes
   const [view, setView] = useState('date');
   const [cls, setCls] = useState('');
   const [mark, setMark] = useState('');
+  const [when, setWhen] = useState('');   // tile filter: upcoming | today
 
   const inTest = useMemo(() => rows.filter((r) => testId === 'all' || testId === null || r.testId === testId), [rows, testId]);
   const classes = useMemo(() => [...new Map(inTest.map((r) => [r.classSectionAllotmentId, r.classSectionName])).entries()]
     .sort((a, b) => String(a[1]).localeCompare(String(b[1]), undefined, { numeric: true })), [inTest]);
   const list = useMemo(() => inTest
-    .filter((r) => (!cls || String(r.classSectionAllotmentId) === cls) && (!mark || r.markStatus === mark))
+    .filter((r) => (!cls || String(r.classSectionAllotmentId) === cls) && (!mark || r.markStatus === mark)
+      && (!when || (when === 'today' ? day(r.testDate) === todayIso : day(r.testDate) > todayIso)))
     .sort((a, b) => `${day(a.testDate)} ${a.startTime}`.localeCompare(`${day(b.testDate)} ${b.startTime}`)
-      || String(a.classSectionName).localeCompare(String(b.classSectionName), undefined, { numeric: true })), [inTest, cls, mark]);
+      || String(a.classSectionName).localeCompare(String(b.classSectionName), undefined, { numeric: true })), [inTest, cls, mark, when, todayIso]);
 
   // a class with more than one paper on the same day
   const doubles = useMemo(() => {
@@ -96,7 +99,7 @@ export function TestScheduleBoard({ rows, allRows, loaded, rights, onEdit, retes
       {!compact && r.syllabus && <div className="ts-syllabus" title={r.syllabus}>Portions: {r.syllabus}</div>}
       {isDouble(r) && <div className="ts-warn">Two papers for this class on the same day</div>}
       {r.isActive === false && <span className="tag">inactive</span>}
-      {rights.canEdit && <button type="button" className="btn small ts-edit" onClick={() => onEdit(r)}>Edit</button>}
+      {rights.canEdit && <EditBtn onClick={() => onEdit(r)} />}
     </div>
   );
 
@@ -118,11 +121,11 @@ export function TestScheduleBoard({ rows, allRows, loaded, rights, onEdit, retes
       </div>
 
       <div className="hw-tiles">
-        <div className="hw-tile static" style={{ '--c': '#2457c5' }}><b>{stats.papers}</b><span>{retest ? 'Re-tests' : 'Papers'}{test ? ` in ${test.testName}` : ''}</span></div>
-        <div className="hw-tile static" style={{ '--c': '#0f8b8d' }}><b>{stats.upcoming}</b><span>Upcoming</span></div>
-        <div className="hw-tile static" style={{ '--c': '#c2410c' }}><b>{stats.today}</b><span>Today</span></div>
+        <button type="button" className={`hw-tile ${!when && !mark ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => { setWhen(''); setMark(''); }} aria-pressed={!when && !mark}><b>{stats.papers}</b><span>{retest ? 'Re-tests' : 'Papers'}{test ? ` in ${test.testName}` : ''}</span></button>
+        <button type="button" className={`hw-tile ${when === 'upcoming' ? 'on' : ''}`} style={{ '--c': '#0f8b8d' }} onClick={() => setWhen(when === 'upcoming' ? '' : 'upcoming')} aria-pressed={when === 'upcoming'}><b>{stats.upcoming}</b><span>Upcoming</span></button>
+        <button type="button" className={`hw-tile ${when === 'today' ? 'on' : ''}`} style={{ '--c': '#c2410c' }} onClick={() => setWhen(when === 'today' ? '' : 'today')} aria-pressed={when === 'today'}><b>{stats.today}</b><span>Today</span></button>
         {[['Open', '#64748b'], ['Submitted', '#b7791f'], ['Verified', '#1f8a4c']].map(([k, c]) => (
-          <button key={k} type="button" className={`hw-tile ${mark === k ? 'on' : ''}`} style={{ '--c': c }} onClick={() => setMark(mark === k ? '' : k)}>
+          <button key={k} type="button" className={`hw-tile ${mark === k ? 'on' : ''}`} style={{ '--c': c }} onClick={() => setMark(mark === k ? '' : k)} aria-pressed={mark === k}>
             <b>{stats[k]}</b><span>{MARK[k]}</span>
           </button>
         ))}
@@ -134,6 +137,7 @@ export function TestScheduleBoard({ rows, allRows, loaded, rights, onEdit, retes
           {classes.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
         {mark && <button type="button" className="chip on" onClick={() => setMark('')}>{MARK[mark]} ×</button>}
+        {when && <button type="button" className="chip on" onClick={() => setWhen('')}>{when === 'today' ? 'Today' : 'Upcoming'} ×</button>}
         <div className="spacer" />
         <div className="segmented" role="group" aria-label="View">
           <button type="button" className={view === 'date' ? 'on' : ''} onClick={() => setView('date')}>Date-wise</button>
@@ -141,7 +145,7 @@ export function TestScheduleBoard({ rows, allRows, loaded, rights, onEdit, retes
         </div>
       </div>
 
-      {list.length === 0 && <div className="card muted">No papers match.</div>}
+      {list.length === 0 && <div className="card muted">{when === 'today' ? 'No paper is scheduled for today in this test.' : when === 'upcoming' ? 'No upcoming paper in this test.' : 'No papers match.'}</div>}
 
       {view === 'date' && byDate.map(([d, papers]) => (
         <section key={d} className={`ts-day ${d === todayIso ? 'today' : d < todayIso ? 'past' : ''}`}>

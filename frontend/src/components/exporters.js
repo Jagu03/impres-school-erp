@@ -3,8 +3,17 @@
  * The libraries are loaded only when an export is clicked, so they do not slow down the app.
  *   doc = { title, subtitle, columns: [{ label }], rows: [[text, …]], fileName }
  */
+import { fmtDateTime, isoDate } from '../format.js';
+
 const stamp = () => fmtDateTime(`${isoDate()}T${new Date().toTimeString().slice(0, 5)}`);
 const safe = (s) => String(s).replace(/[\\/:*?"<>|]+/g, '-').trim() || 'export';
+// control characters (from pasted text) make Excel / Word report the file as damaged: tabs become spaces, the rest go
+// eslint-disable-next-line no-control-regex
+const clean = (v) => String(v ?? '').replace(/\t/g, ' ').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '');
+// Excel sheet names: at most 31 characters, none of \ / ? * [ ] :
+const sheetName = (t) => clean(t).replace(/[\\/?*[\]:]+/g, '-').replace(/^'+|'+$/g, '').trim().slice(0, 31) || 'Sheet1';
+// a number only when it stays the same in Excel: no leading zero (phone, PIN, codes) and at most 15 digits
+const asNumber = (v) => /^-?(0|[1-9]\d{0,14})(\.\d{1,10})?$/.test(v) ? Number(v) : v;
 
 function download(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -19,11 +28,18 @@ const accentHex = () => {
   return /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : '#2457C5';
 };
 
-export async function exportExcel(doc) {
+/** Cleans the text of every title, column and cell once, for all three formats. */
+const tidy = (doc) => ({
+  ...doc, title: clean(doc.title) || 'Report', subtitle: clean(doc.subtitle),
+  columns: doc.columns.map((c) => ({ ...c, label: clean(c.label) })), rows: doc.rows.map((r) => r.map(clean)),
+});
+
+export async function exportExcel(raw) {
+  const doc = tidy(raw);
   const { default: ExcelJS } = await import('exceljs');
   const wb = new ExcelJS.Workbook();
   wb.creator = 'School ERP'; wb.created = new Date();
-  const ws = wb.addWorksheet(doc.title.slice(0, 31) || 'Sheet1', { views: [{ state: 'frozen', ySplit: 4 }] });
+  const ws = wb.addWorksheet(sheetName(doc.title), { views: [{ state: 'frozen', ySplit: 4 }] });
   const n = doc.columns.length;
   ws.mergeCells(1, 1, 1, Math.max(1, n));
   ws.getCell(1, 1).value = doc.title;
@@ -38,7 +54,7 @@ export async function exportExcel(doc) {
     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${accentHex().slice(1)}` } };
     cell.alignment = { vertical: 'middle' };
   });
-  doc.rows.forEach((r) => ws.addRow(r.map((v) => (v !== '' && !Number.isNaN(Number(v)) && /^-?\d+(\.\d+)?$/.test(String(v)) ? Number(v) : v))));
+  doc.rows.forEach((r) => ws.addRow(r.map(asNumber)));
   ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: Math.max(1, n) } };
   doc.columns.forEach((c, i) => {
     const longest = Math.max(c.label.length, ...doc.rows.map((r) => String(r[i] ?? '').length));
@@ -48,7 +64,8 @@ export async function exportExcel(doc) {
   download(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${safe(doc.fileName)}.xlsx`);
 }
 
-export async function exportPdf(doc) {
+export async function exportPdf(raw) {
+  const doc = tidy(raw);
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const landscape = doc.columns.length > 5;
   const pdf = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'pt', format: 'a4' });
@@ -74,7 +91,8 @@ export async function exportPdf(doc) {
   pdf.save(`${safe(doc.fileName)}.pdf`);
 }
 
-export async function exportWord(doc) {
+export async function exportWord(raw) {
+  const doc = tidy(raw);
   const d = await import('docx');
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, ShadingType, PageOrientation, AlignmentType } = d;
   const accent = accentHex().slice(1);

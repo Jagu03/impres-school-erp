@@ -69,7 +69,8 @@ function CheckHomework({ rights }) {
   }), [students, edits]);
 
   const shown = students.filter((s) => show === 'all' || (show === 'tocheck' && handedIn(s) && result(s) === 'Pending')
-    || (show === 'waiting' && !handedIn(s) && result(s) === 'Pending') || (show === 'checked' && result(s) === 'Checked'));
+    || (show === 'waiting' && !handedIn(s) && result(s) === 'Pending') || (show === 'checked' && result(s) === 'Checked')
+    || (show === 'late' && s.submissionStatus === 'Late') || (show === 'notsub' && result(s) === 'NotSubmitted'));
 
   function setResult(s, v) {
     setRow(s.studentId, 'submissionStatus', v === 'Pending' ? (handedIn(s) ? (s.submissionStatus === 'Checked' ? 'Submitted' : s.submissionStatus) : 'Pending') : v);
@@ -130,12 +131,12 @@ function CheckHomework({ rights }) {
         <>
           <div className="hw-tiles me-tiles">
             {[['all', 'Students', st.total, '#2457c5'], ['tocheck', 'To check', st.toCheck, '#b7791f'], ['checked', 'Checked', st.checked, '#1f8a4c'],
-              ['waiting', 'Not handed in', st.total - st.handed - st.notSub, '#64748b']].map(([k, label, n, c]) => (
-              <button key={k} type="button" className={`hw-tile ${show === k ? 'on' : ''}`} style={{ '--c': c }} onClick={() => setShow(k)}><b>{n}</b><span>{label}</span></button>
+              ['waiting', 'Not handed in', st.total - st.handed - st.notSub, '#64748b'], ['late', 'Handed in late', st.late, '#c2410c'],
+              ['notsub', 'Marked not submitted', st.notSub, '#c4372f']].map(([k, label, n, c]) => (
+              <button key={k} type="button" className={`hw-tile ${show === k ? 'on' : ''}`} style={{ '--c': c }} onClick={() => setShow(show === k ? 'all' : k)} aria-pressed={show === k}><b>{n}</b><span>{label}</span></button>
             ))}
-            <div className="hw-tile static" style={{ '--c': '#c2410c' }}><b>{st.late}</b><span>Handed in late</span></div>
-            <div className="hw-tile static" style={{ '--c': '#c4372f' }}><b>{st.notSub}</b><span>Marked not submitted</span></div>
           </div>
+          {show !== 'all' && <div className="tile-filter small">Showing: <b>{{ tocheck: 'To check', checked: 'Checked', waiting: 'Not handed in', late: 'Handed in late', notsub: 'Marked not submitted' }[show]}</b> <button type="button" className="link-btn" onClick={() => setShow('all')}>Show all</button></div>}
 
           <div className="card me-card">
             {rights.canEdit && st.toCheck > 0 && (

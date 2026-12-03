@@ -192,10 +192,10 @@ export function HostelDashboard() {
                 {g.floors.map((f) => {
                   const beds = f.rooms.reduce((a, r) => a + Number(r.capacity), 0), occ = f.rooms.reduce((a, r) => a + Number(r.occupiedBeds), 0);
                   return (
-                    <figure key={f.floor} className="card hdash-floor">
+                    <DashLink key={f.floor} to={go('HOSTEL_BEDS', `?hostel=${shown.hostelId}`)} title="Open Bed Availability" className="card hdash-floor">
                       <FloorPlanArt block={g.block} floor={f.floor} rooms={f.rooms} idKey={`f${shown.hostelId}-${g.block}-${f.floor}`.replace(/\W/g, '')} />
                       <figcaption><b>{f.floor}</b><span className="muted small">{f.rooms.length} room{f.rooms.length === 1 ? '' : 's'} · {occ}/{beds} beds taken</span></figcaption>
-                    </figure>
+                    </DashLink>
                   );
                 })}
               </div>
@@ -414,14 +414,22 @@ export function BedAvailability({ rights }) {
     return [...h.values()].map((x) => ({ ...x, levels: [...x.levels.entries()].map(([k, rooms]) => [k, [...rooms.values()].filter((r) => !only || r.beds.some((b) => b.bedStatus === only))]).filter(([, rs]) => rs.length) })).filter((x) => x.levels.length);
   }, [visible, only]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = all.length, occ = count('Occupied'), usable = total - count('Maintenance');
-  const tiles = [['Total bed capacity', total, '#2563eb', '🛏️'], ['Available', count('Free'), '#16a34a', '✅'], ['Occupied', occ, '#0891b2', '🧑‍🎓'], ['Reserved', count('Reserved'), '#d97706', '🔖'], ['Maintenance', count('Maintenance'), '#64748b', '🔧'], ['Occupancy', usable ? `${Math.round((occ / usable) * 100)}%` : '—', '#7c3aed', '📊']];
+  // label, value, colour, icon, the status it filters ('' = all beds)
+  const tiles = [['Total bed capacity', total, '#2563eb', '🛏️', ''], ['Available', count('Free'), '#16a34a', '✅', 'Free'], ['Occupied', occ, '#0891b2', '🧑‍🎓', 'Occupied'], ['Reserved', count('Reserved'), '#d97706', '🔖', 'Reserved'], ['Maintenance', count('Maintenance'), '#64748b', '🔧', 'Maintenance'], ['Occupancy', usable ? `${Math.round((occ / usable) * 100)}%` : '—', '#7c3aed', '📊', 'Occupied']];
+  const pickTile = (s) => { setTab('beds'); setOnly(only === s ? '' : s); };
   return (
     <div className="hostel-page">
       <HostelBanner tone="blue" title="Bed Availability" text="Every bed by hostel, block, floor and room: available, occupied, reserved or under maintenance. Click a bed to allocate a student, reserve it, release a reservation or vacate it."
         art={<span className="tc-pump" aria-hidden="true">🛏️</span>} />
       <div className="hdash-tiles">
-        {tiles.map(([l, v, c, ico]) => <div key={l} className="hdash-tile" style={{ '--tone': c }}><span className="hdash-tile-ico" aria-hidden="true" style={{ fontSize: 20 }}>{ico}</span><div><div className="hdash-tile-v">{beds ? v : '…'}</div><div className="hdash-tile-l">{l}</div></div></div>)}
+        {tiles.map(([l, v, c, ico, s]) => (
+          <button key={l} type="button" className={`hdash-tile bv-tile ${tab === 'beds' && only === s && (s || l === 'Total bed capacity') ? 'on' : ''}`} style={{ '--tone': c }} onClick={() => pickTile(s)}
+            aria-pressed={tab === 'beds' && only === s} title={s ? `Show ${l.toLowerCase()} beds` : 'Show all beds'}>
+            <span className="hdash-tile-ico" aria-hidden="true" style={{ fontSize: 20 }}>{ico}</span><div><div className="hdash-tile-v">{beds ? v : '…'}</div><div className="hdash-tile-l">{l}</div></div>
+          </button>
+        ))}
       </div>
+      {only && tab === 'beds' && <div className="tile-filter">Showing: <b>{{ Free: 'Available', Occupied: 'Occupied', Reserved: 'Reserved', Maintenance: 'Maintenance' }[only]} beds</b> ({count(only)}) <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all</button></div>}
       {beds && total > 0 && <div className="card bv-meter"><OccupancyBarFour all={all} /></div>}
       <div className="bed-legend">
         <button type="button" className={`chip ${tab === 'beds' ? 'on' : ''}`} onClick={() => setTab('beds')}>🛏 Beds</button>
@@ -461,7 +469,7 @@ export function BedAvailability({ rights }) {
                           <header><b>Room {r.roomNo}</b><RoomTypeBadge name={r.roomTypeName} /><span className={`bv-free ${free ? '' : 'none'}`}>{free ? `${free} free` : r.beds.every((b) => b.bedStatus === 'Maintenance') ? 'maintenance' : 'full'}</span></header>
                           <div className="bv-beds">
                             {r.beds.map((b) => (
-                              <button key={b.bedId} type="button" className={`bv-bed s-${b.bedStatus.toLowerCase()}`} onClick={() => setOpen(b)}
+                              <button key={b.bedId} type="button" className={`bv-bed s-${b.bedStatus.toLowerCase()} ${only && b.bedStatus !== only ? 'dim' : ''}`} onClick={() => setOpen(b)}
                                 title={b.bedStatus === 'Occupied' ? `${b.studentName} · ${b.classSectionName ?? ''} · since ${fmtDate(b.checkInDate)}` : b.bedStatus === 'Reserved' ? `Reserved for ${b.reservedForName} until ${fmtDate(b.reservedUntil)}` : BED_LABEL[b.bedStatus]}>
                                 <BedIcon no={b.bedNo} size={22} tone="currentColor" />
                                 <span className="bv-bed-who">{b.bedStatus === 'Occupied' ? b.studentName.split(' ')[0] : b.bedStatus === 'Reserved' ? `🔖 ${String(b.reservedForName).split(' ')[0]}` : BED_LABEL[b.bedStatus]}</span>
@@ -640,8 +648,8 @@ export function HostelStudents() {
   ], []);
   const grid = useGrid(list, columns, { id: 'hostel-students', title: 'Hostel Students', pageSize: 25 });
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="teal" title="Hostel Students" text="Everyone staying in a hostel now: room and bed, check-in date, whether they are in the hostel or out through the gate, and leave. Open a student for the full history."
+    <div className="hostel-page page-residents">
+      <HostelBanner tone="emerald" title="Hostel Students" text="Everyone staying in a hostel now: room and bed, check-in date, whether they are in the hostel or out through the gate, and leave. Open a student for the full history."
         art={<span className="tc-pump" aria-hidden="true">🎒</span>}>
         <div className="hb-stats"><span><b>{all.length}</b> students</span><span><b>{count((r) => r.gender === 'Male')}</b> boys</span><span><b>{count((r) => r.gender === 'Female')}</b> girls</span></div>
       </HostelBanner>
@@ -871,8 +879,8 @@ export function HostelAllocation({ rights }) {
   const boys = all.filter((r) => r.gender === 'Male').length, girls = all.filter((r) => r.gender === 'Female').length;
 
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="teal" title="Student Room Allocation" text="Give a student a bed, move them to another bed, or vacate. Every stay is kept in the history."
+    <div className="hostel-page page-allocation">
+      <HostelBanner tone="violet" title="Student Room Allocation" text="Give a student a bed, move them to another bed, or vacate. Every stay is kept in the history."
         art={<BedArt />}>
         <div className="hb-stats">
           <span><b>{all.length}</b> {status ? status.toLowerCase() : 'records'}</span>

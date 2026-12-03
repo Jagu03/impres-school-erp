@@ -175,9 +175,11 @@ export function LeaveApproval({ rights }) {
   useEffect(() => { load(); }, [load]);
 
   const all = useMemo(() => rows ?? [], [rows]);
-  const list = all.filter((r) => (!status || r.status === status) && (!q.trim() || `${r.staffName} ${r.staffCode} ${r.leaveTypeName} ${r.reason}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const isToday = (r) => r.status === 'Approved' && String(r.fromDate).slice(0, 10) <= isoDate() && String(r.toDate).slice(0, 10) >= isoDate();
+  // 'Today' = approved leave that covers today
+  const list = all.filter((r) => (!status || (status === 'Today' ? isToday(r) : r.status === status)) && (!q.trim() || `${r.staffName} ${r.staffCode} ${r.leaveTypeName} ${r.reason}`.toLowerCase().includes(q.trim().toLowerCase())));
   const count = (s) => all.filter((r) => r.status === s).length;
-  const onLeaveToday = all.filter((r) => r.status === 'Approved' && String(r.fromDate).slice(0, 10) <= isoDate() && String(r.toDate).slice(0, 10) >= isoDate());
+  const onLeaveToday = all.filter(isToday);
 
   async function decide(r, action) {
     let remarks = '';
@@ -215,11 +217,12 @@ export function LeaveApproval({ rights }) {
       <div className="hw-tiles">
         {['Pending', 'Approved', 'Rejected', 'Cancelled'].map((s) => <button key={s} type="button" className={`hw-tile ${status === s ? 'on' : ''}`} style={{ '--c': STATUS_COLOR[s] }} onClick={() => setStatus(s)}><b>{count(s)}</b><span>{s}</span></button>)}
         <button type="button" className={`hw-tile ${status === '' ? 'on' : ''}`} style={{ '--c': '#0f172a' }} onClick={() => setStatus('')}><b>{all.length}</b><span>All requests</span></button>
-        <div className="hw-tile static" style={{ '--c': '#7b4fc4' }}><b>{onLeaveToday.length}</b><span>On leave today</span></div>
+        <button type="button" className={`hw-tile ${status === 'Today' ? 'on' : ''}`} style={{ '--c': '#7b4fc4' }} onClick={() => setStatus('Today')} aria-pressed={status === 'Today'}><b>{onLeaveToday.length}</b><span>On leave today</span></button>
       </div>
+      {status === 'Today' && <div className="tile-filter small">Showing staff on approved leave today ({fmtDate(isoDate())}). <button type="button" className="link-btn" onClick={() => setStatus('Pending')}>Back to pending</button></div>}
       <div className="lv-list">
         {list.map((r) => <RequestRow key={r.leaveRequestId} r={r} who actions={acts(r)} />)}
-        {rows && list.length === 0 && <div className="card mp-empty"><div className="mp-empty-ico">✅</div><b>{status === 'Pending' ? 'No requests waiting' : 'Nothing here'}</b></div>}
+        {rows && list.length === 0 && <div className="card mp-empty"><div className="mp-empty-ico">✅</div><b>{status === 'Pending' ? 'No requests waiting' : status === 'Today' ? 'No staff are on leave today' : 'Nothing here'}</b></div>}
       </div>
       {peek && (
         <Drawer kicker="Leave balance" title={peek.r.staffName} onClose={() => setPeek(null)}

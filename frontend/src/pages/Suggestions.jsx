@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DeleteBtn, EditBtn } from '../components/ui.jsx';
 import { api, errorText } from '../api.js';
 import { Flash, confirm, toast, warn } from '../components/alerts.jsx';
 import Drawer from '../components/Drawer.jsx';
@@ -41,6 +42,8 @@ export default function Suggestions({ rights }) {
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
   const [showDeleted, setShowDeleted] = useState(false);
+  const [view, setView] = useState(() => { try { return localStorage.getItem('erp.sg.view') || 'cards'; } catch { return 'cards'; } });
+  useEffect(() => { try { localStorage.setItem('erp.sg.view', view); } catch { /* ignore */ } }, [view]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -93,11 +96,45 @@ export default function Suggestions({ rights }) {
         <button type="button" className={`hw-tile ${status === '' ? 'on' : ''}`} style={{ '--c': '#0f172a' }} onClick={() => setStatus('')}><b>{rows.filter((r) => !r.isDeleted).length}</b><span>{isAdmin ? 'All suggestions' : 'My suggestions'}</span></button>
         {STATUSES.map((s) => <button key={s} type="button" className={`hw-tile ${status === s ? 'on' : ''}`} style={{ '--c': STATUS_COLOR[s] }} onClick={() => setStatus(s)}><b>{count(s)}</b><span>{s}</span></button>)}
       </div>
-      {isAdmin && (
-        <div className="hw-toolbar"><label className="ab-check"><input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> Show deleted suggestions</label></div>
+      <div className="hw-toolbar">
+        {isAdmin && <label className="ab-check"><input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> Show deleted suggestions</label>}
+        <span className="muted small">{list.length} shown</span>
+        <div className="spacer" />
+        <div className="segmented" role="group" aria-label="View">
+          <button type="button" className={view === 'cards' ? 'on' : ''} onClick={() => setView('cards')}>Cards</button>
+          <button type="button" className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>Table</button>
+        </div>
+      </div>
+
+      {view === 'table' && (
+        <div className="card table-wrap">
+          <table className="sg-table">
+            <thead><tr><th aria-label="Type" /><th>Suggestion</th><th>Screen</th><th>Priority</th><th>Status</th><th>Suggested by</th><th>Last update</th><th className="right">Actions</th></tr></thead>
+            <tbody>
+              {list.map((r) => (
+                <tr key={r.suggestionId} className={r.isDeleted ? 'deleted' : ''}>
+                  <td title={r.category}>{ICON[r.category]}</td>
+                  <td className="sg-t"><b>{r.title}</b><span className="sg-desc-cell">{r.description}</span>{r.adminResponse && <span className="small"><b>Response:</b> {r.adminResponse}</span>}</td>
+                  <td>{r.screenName || <span className="muted">—</span>}</td>
+                  <td><span className="sg-pri" style={{ color: PRIORITY_COLOR[r.priority] }}>● {r.priority}</span></td>
+                  <td><span className="ac-status" style={{ '--sc': STATUS_COLOR[r.status] }}>{r.isDeleted ? 'Deleted' : r.status}</span></td>
+                  <td>{r.createdByName}<div className="muted small">{r.createdByRole} · {fmtDateTime(r.createdDateTime)}</div></td>
+                  <td className="small">{r.isDeleted ? <span className="bad">Deleted by {r.deletedByName}<br />{fmtDateTime(r.deletedDateTime)}</span>
+                    : r.modifiedDateTime ? <>{r.modifiedByName}<div className="muted">{fmtDateTime(r.modifiedDateTime)}</div></> : <span className="muted">—</span>}</td>
+                  <td className="right"><span className="sg-acts" style={{ justifyContent: 'flex-end' }}>
+                    {canChange(r) && rights.canAdd && <EditBtn label="Update" onClick={() => setForm({ ...r, screenName: r.screenName ?? '', adminResponse: r.adminResponse ?? '' })} />}
+                    {canChange(r) && <DeleteBtn onClick={() => remove(r)} />}
+                    <button type="button" className="btn small link" onClick={() => showHistory(r)}>History ({r.changeCount})</button>
+                  </span></td>
+                </tr>
+              ))}
+              {data && list.length === 0 && <tr><td colSpan={8} className="muted center">No suggestions here yet.</td></tr>}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      <div className="sg-grid">
+      {view === 'cards' && <div className="sg-grid">
         {list.map((r) => (
           <article key={r.suggestionId} className={`sg-card ${r.isDeleted ? 'deleted' : ''}`} style={{ '--sc': STATUS_COLOR[r.status] }}>
             <header>
@@ -114,14 +151,14 @@ export default function Suggestions({ rights }) {
               {r.isDeleted && <span className="bad">Deleted by {r.deletedByName} · {fmtDateTime(r.deletedDateTime)}</span>}
             </div>
             <div className="sg-acts">
-              {canChange(r) && rights.canAdd && <button type="button" className="btn small" onClick={() => setForm({ ...r, screenName: r.screenName ?? '', adminResponse: r.adminResponse ?? '' })}>Update</button>}
-              {canChange(r) && <button type="button" className="btn small danger" onClick={() => remove(r)}>Delete</button>}
+              {canChange(r) && rights.canAdd && <EditBtn label="Update" onClick={() => setForm({ ...r, screenName: r.screenName ?? '', adminResponse: r.adminResponse ?? '' })} />}
+              {canChange(r) && <DeleteBtn onClick={() => remove(r)} />}
               <button type="button" className="btn small link" onClick={() => showHistory(r)}>History ({r.changeCount})</button>
             </div>
           </article>
         ))}
         {data && list.length === 0 && <div className="card mp-empty"><div className="mp-empty-ico">💡</div><b>No suggestions here yet</b><span className="muted small">Press “New suggestion” to share an idea.</span></div>}
-      </div>
+      </div>}
 
       {form && (
         <Drawer kicker="User Suggestions" title={form.suggestionId ? 'Update suggestion' : 'New suggestion'} onClose={() => setForm(null)} onSubmit={save}

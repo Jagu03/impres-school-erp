@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { Flash, confirm, warn } from '../components/alerts.jsx';
-import { GridTable, YesNo, YesNoToggle, typeColours, useGrid } from '../components/ui.jsx';
+import { GridTable, YesNo, YesNoToggle, typeColours, useGrid, EditBtn, DeleteBtn } from '../components/ui.jsx';
 import { useAuth } from '../auth.jsx';
 import StudentHomework from './StudentHomework.jsx';
 import { DeleteDrawer, DeletedLog } from '../components/ClassDelete.jsx';
@@ -84,9 +84,9 @@ function HomeworkCard({ h, rights, onEdit, onRemove, onDelete }) {
         )}
         {h.attachmentPath && <a className="btn small" href={h.attachmentPath} target="_blank" rel="noreferrer">Material</a>}
         <span className="spacer" />
-        {rights.canEdit && <button className="btn small" onClick={() => onEdit(h)}>Edit</button>}
-        {rights.canDelete ? <button type="button" className="btn small danger" onClick={() => onDelete(h)}>Delete</button>
-          : rights.canEdit && h.submittedCount === 0 && <button className="btn small danger" onClick={() => onRemove(h)}>Remove</button>}
+        {rights.canEdit && <EditBtn onClick={() => onEdit(h)} />}
+        {rights.canDelete ? <DeleteBtn onClick={() => onDelete(h)} />
+          : rights.canEdit && h.submittedCount === 0 && <DeleteBtn label="Remove" onClick={() => onRemove(h)} />}
       </footer>
     </article>
   );
@@ -323,9 +323,9 @@ function StaffHomework({ rights }) {
         <GridTable grid={grid} rowKey={(h) => h.homeworkId} total={rows.length} loading={!loaded} empty="No homework yet."
           actions={(h) => <>
             {h.isPublished && <Link className="btn small" to={`/app/homework_submission?hw=${h.homeworkId}`}>Check</Link>}
-            {rights.canEdit && <button className="btn small" onClick={() => edit(h)}>Edit</button>}
-            {rights.canDelete ? <button type="button" className="btn small danger" onClick={() => setDeleting(h)}>Delete</button>
-              : rights.canEdit && h.submittedCount === 0 && <button className="btn small danger" onClick={() => remove(h)}>Remove</button>}
+            {rights.canEdit && <EditBtn onClick={() => edit(h)} />}
+            {rights.canDelete ? <DeleteBtn onClick={() => setDeleting(h)} />
+              : rights.canEdit && h.submittedCount === 0 && <DeleteBtn label="Remove" onClick={() => remove(h)} />}
           </>} />
       )}
       <p className="muted small">Check and mark the work in <Link to="/app/homework_submission">Homework Submission</Link>.</p>

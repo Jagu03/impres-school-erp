@@ -62,6 +62,7 @@ public static class MasterRegistry
         ["TRANSPORT_VEHICLE"]   = new("Transport.FetchVehicle",                  "Transport.MergeVehicle",                   "VehicleId", AllRows),
         ["TRANSPORT_DRIVER"]    = new("Transport.FetchDriver",                   "Transport.MergeDriver",                    "DriverId", AllRows),
         ["TRANSPORT_ASSIGNMENT"] = new("Transport.FetchAssignment",              "Transport.MergeAssignment",                "AssignmentId", AllRows),
+        ["TRANSPORT_ATTENDANT"] = new("Transport.FetchAttendant",                "Transport.MergeAttendant",                 "AttendantId", AllRows),
     };
 
     /// <summary>
@@ -160,6 +161,8 @@ public class LookupsController(SchoolDb db) : ControllerBase
         ["transport-routes"]   = new("Transport.FetchRoute", new { ActiveOnly = true }, "RouteId", "RouteDisplayName"),
         ["transport-vehicles"] = new("Transport.FetchVehicle", new { ActiveOnly = true }, "VehicleId", "VehicleDisplayName"),
         ["transport-drivers"]  = new("Transport.FetchDriver", new { ActiveOnly = true }, "DriverId", "DriverDisplayName"),
+        ["transport-runs"]     = new("Transport.FetchAssignment", new { ActiveOnly = true }, "AssignmentId", "AssignmentDisplayName"),
+        ["transport-attendants"] = new("Transport.FetchAttendant", new { ActiveOnly = true }, "AttendantId", "AttendantDisplayName"),
     };
 
     [HttpGet("{name}")]

@@ -64,6 +64,8 @@ function AdminDashboard() {
       capacity: rows.reduce((a, r) => a + r.capacity, 0), classes: rows.length };
   }), [classWise]);
   const link = (code) => (rights(code) ? `/app/${code.toLowerCase()}` : undefined);
+  // the "Open" button of a card, only when the user may open that screen
+  const openBtn = (code, label = 'Open') => (rights(code) ? <Link className="btn small" to={`/app/${code.toLowerCase()}`}>{label}</Link> : null);
 
   const attTotal = (c.presentCount ?? 0) + (c.absentCount ?? 0) + (c.leaveCount ?? 0) + (c.halfDayCount ?? 0);
   const attParts = [
@@ -104,8 +106,8 @@ function AdminDashboard() {
         {/* ---------- headline numbers ---------- */}
         <div className="tw:grid tw:grid-cols-2 tw:md:grid-cols-4 tw:gap-4">
           <StatCard icon="students" color={BLUE} label="Total students" value={c.activeStudents} sub={`${c.totalStudents} ever admitted`} to={link('STUDENT_RECORD')} />
-          <StatCard icon="male" color={SERIES.boys} label="Boys" value={c.maleStudents} sub={`${pct(c.maleStudents, c.activeStudents)}% of students`} />
-          <StatCard icon="female" color={SERIES.girls} label="Girls" value={c.femaleStudents} sub={`${pct(c.femaleStudents, c.activeStudents)}% of students`} />
+          <StatCard icon="male" color={SERIES.boys} label="Boys" value={c.maleStudents} sub={`${pct(c.maleStudents, c.activeStudents)}% of students`} to={link('STUDENT_RECORD')} />
+          <StatCard icon="female" color={SERIES.girls} label="Girls" value={c.femaleStudents} sub={`${pct(c.femaleStudents, c.activeStudents)}% of students`} to={link('STUDENT_RECORD')} />
           <StatCard icon="hostel" color="#7c3aed" label="Hostel students" value={c.hostelStudents ?? 0} sub={`${pct(c.hostelStudents, c.activeStudents)}% · hostellers`} to={link('HOSTEL_STUDENTS')} />
           <StatCard icon="dayScholar" color="#0d9488" label="Day scholars" value={c.dayScholarStudents ?? 0} sub={`${pct(c.dayScholarStudents, c.activeStudents)}% · go home daily`} to={link('STUDENT_RECORD')} />
           <StatCard icon="exit" color={STATUS.absent} label="Discontinued" value={(c.discontinuedStudents ?? 0) + (c.tcStudents ?? 0)}
@@ -116,7 +118,7 @@ function AdminDashboard() {
 
         {/* ---------- capacity + gender + attendance today ---------- */}
         <div className="tw:grid tw:grid-cols-1 tw:lg:grid-cols-3 tw:gap-5">
-          <Card title="Capacity" subtitle="Students enrolled against the section strength limits">
+          <Card title="Capacity" action={openBtn('CLASS_SECTION')} subtitle="Students enrolled against the section strength limits">
             <div className="tw:flex tw:items-end tw:gap-2">
               <span className="tw:text-4xl tw:font-bold tw:text-slate-900">{utilisation}%</span>
               <span className="tw:text-sm tw:text-slate-500 tw:mb-1">filled</span>
@@ -135,7 +137,7 @@ function AdminDashboard() {
             <div className="tw:text-xs tw:text-slate-500">{c.classes} classes · {c.classSections} sections this year</div>
           </Card>
 
-          <Card title="Boys and girls" subtitle={`${c.activeStudents} active students`}>
+          <Card title="Boys and girls" action={openBtn('STUDENT_RECORD')} subtitle={`${c.activeStudents} active students`}>
             <StackedBar parts={genderParts} height={18} bind={bind} />
             <div className="tw:grid tw:grid-cols-3 tw:gap-2">
               {genderParts.map((p) => (
@@ -173,7 +175,7 @@ function AdminDashboard() {
         </div>
 
         {/* ---------- stages ---------- */}
-        <Card title="Students by stage" subtitle="Total students enrolled in each school stage this year">
+        <Card title="Students by stage" action={openBtn('STUDENT_RECORD')} subtitle="Total students enrolled in each school stage this year">
           <div className="tw:grid tw:grid-cols-2 tw:md:grid-cols-3 tw:xl:grid-cols-6 tw:gap-3">
             {stages.map((s) => (
               <div key={s.key} className={`tw:rounded-lg tw:border tw:p-3 ${s.classes ? 'tw:border-slate-200' : 'tw:border-dashed tw:border-slate-200 tw:opacity-60'}`}>
@@ -197,7 +199,7 @@ function AdminDashboard() {
 
         {/* ---------- class-wise + top students ---------- */}
         <div className="tw:grid tw:grid-cols-1 tw:xl:grid-cols-5 tw:gap-5">
-          <Card className="tw:xl:col-span-3" title="Class-wise distribution" subtitle="Students in each class; the grey track is the class capacity">
+          <Card className="tw:xl:col-span-3" title="Class-wise distribution" action={openBtn('CLASS_SECTION')} subtitle="Students in each class; the grey track is the class capacity">
             <Legend items={[['Boys', SERIES.boys], ['Girls', SERIES.girls], ...(classWise.some((r) => r.others) ? [['Other', SERIES.other]] : []), ['Capacity', '#e2e8f0']]} />
             {classWise.length === 0 && <div className="tw:text-sm tw:text-slate-500">No class-sections this year yet.</div>}
             <div className="tw:flex tw:flex-col tw:gap-3">
@@ -219,7 +221,7 @@ function AdminDashboard() {
           </Card>
 
           {session.user.role !== 'Student' && (
-            <Card className="tw:xl:col-span-2" title="Top students" subtitle="By average marks this year, then attendance">
+            <Card className="tw:xl:col-span-2" title="Top students" action={openBtn('GRADE_CARD')} subtitle="By average marks this year, then attendance">
               {data.topStudents.length === 0 && <div className="tw:text-sm tw:text-slate-500">Marks and attendance will rank students here.</div>}
               <ol style={{ margin: 0, padding: 0, listStyle: 'none' }} className="tw:flex tw:flex-col tw:gap-3">
                 {data.topStudents.map((s, i) => (
@@ -249,7 +251,7 @@ function AdminDashboard() {
 
         {/* ---------- attendance trend + to-do + events ---------- */}
         <div className="tw:grid tw:grid-cols-1 tw:xl:grid-cols-3 tw:gap-5">
-          <Card title="Attendance trend" subtitle={`Present % on the last ${data.attendanceTrend.length} days attendance was taken`}>
+          <Card title="Attendance trend" action={openBtn('ATTENDANCE')} subtitle={`Present % on the last ${data.attendanceTrend.length} days attendance was taken`}>
             <TrendChart rows={data.attendanceTrend} bind={bind} />
           </Card>
 

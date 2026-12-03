@@ -5,17 +5,29 @@
  */
 import { fmtDate } from '../format.js';
 
+// every detail a card can print; the template keeps the chosen ones in the order they print ("studentType" is the
+// Hosteller / Day scholar badge under the name, printed only when chosen)
 export const CARD_FIELDS = [
-  ['class', 'Class'], ['rollNo', 'Roll no'], ['admissionNo', 'Adm. no'], ['dob', 'DOB'], ['bloodGroup', 'Blood group'],
-  ['fatherName', 'Father'], ['motherName', 'Mother'], ['mobile', 'Mobile'], ['address', 'Address'], ['year', 'Year'],
+  ['class', 'Class & section'], ['className', 'Class'], ['section', 'Section'], ['rollNo', 'Roll no'], ['rollCode', 'Roll code'],
+  ['admissionNo', 'Adm. no'], ['dob', 'DOB'], ['bloodGroup', 'Blood group'], ['fatherName', 'Father'], ['motherName', 'Mother'],
+  ['fatherMobile', "Father's mobile"], ['motherMobile', "Mother's mobile"], ['mobile', 'Mobile'], ['address', 'Address'], ['year', 'Year'],
+  ['studentType', 'Hosteller / Day scholar'],
 ];
-export const FIELD_LABEL = Object.fromEntries(CARD_FIELDS);
+export const FIELD_LABEL = { ...Object.fromEntries(CARD_FIELDS), class: 'Class', fatherMobile: 'Father mob.', motherMobile: 'Mother mob.' };
+/** The detail rows of a card (the type badge is drawn separately). */
+export const rowFields = (fields) => fields.filter((k) => k !== 'studentType');
 
 /** The value of a field for one student. */
 export function fieldValue(s, k) {
   switch (k) {
     case 'class': return [s.className, s.sectionName].filter(Boolean).join(' - ');
+    case 'className': return s.className ?? '';
+    case 'section': return s.sectionName ?? '';
     case 'rollNo': return s.rollNo != null ? String(s.rollNo) : '';
+    case 'rollCode': return s.rollCode ?? '';
+    case 'fatherMobile': return s.fatherMobileNo ?? '';
+    case 'motherMobile': return s.motherMobileNo ?? '';
+    case 'studentType': return s.studentType === 'Hosteller' ? 'Hosteller' : 'Day Scholar';
     case 'admissionNo': return s.admissionNo ?? '';
     case 'dob': return fmtDate(s.dob);
     case 'bloodGroup': return s.bloodGroup ?? '';
@@ -126,7 +138,7 @@ export async function buildIdCardsPdf({ template: t, students, photos, school })
     }
   }
 
-  // the student's category, always printed under the name (never colour alone: the word is on it)
+  // the student's category under the name, when the template chooses it (never colour alone: the word is on it)
   function typeBadge(page, s, cx, by, align = 'center') {
     const label = s.studentType === 'Hosteller' ? 'HOSTELLER' : 'DAY SCHOLAR';
     const col = s.studentType === 'Hosteller' ? rgb(0.486, 0.227, 0.929) : rgb(0.051, 0.580, 0.533);
@@ -144,7 +156,8 @@ export async function buildIdCardsPdf({ template: t, students, photos, school })
     const title = String(t.titleText ?? 'STUDENT IDENTITY CARD').toUpperCase();
     const tf = fit(bold, title, 5.6, cw - 16);
     const tw = bold.widthOfTextAtSize(tf.t, tf.s) + 10;
-    const rows2 = fields.map((k) => [FIELD_LABEL[k] ?? k, fieldValue(s, k)]).filter(([, v]) => v);
+    const rows2 = rowFields(fields).map((k) => [FIELD_LABEL[k] ?? k, fieldValue(s, k)]).filter(([, v]) => v);
+    const badge = fields.includes('studentType');
     if (portrait) {
       const py = y + ch - hh - 13;
       page.drawRectangle({ x: x + (cw - tw) / 2, y: py - 2.5, width: tw, height: 8.5, color: A });
@@ -153,8 +166,8 @@ export async function buildIdCardsPdf({ template: t, students, photos, school })
       photoBox(page, s, px, pyy, pw, ph);
       const nf = fit(bold, s.studentName, 8.2, cw - 10);
       page.drawText(nf.t, { x: x + (cw - bold.widthOfTextAtSize(nf.t, nf.s)) / 2, y: pyy - 11, size: nf.s, font: bold, color: P });
-      typeBadge(page, s, x + cw / 2, pyy - 21);
-      let ly = pyy - 30; const lx = x + 7; const vx = x + 34;
+      if (badge) typeBadge(page, s, x + cw / 2, pyy - 21);
+      let ly = badge ? pyy - 30 : pyy - 21; const lx = x + 7; const vx = x + 34;
       rows2.forEach(([l, v]) => {
         if (ly < y + 24) return;
         page.drawText(l, { x: lx, y: ly, size: 5.3, font, color: grey });
@@ -171,8 +184,8 @@ export async function buildIdCardsPdf({ template: t, students, photos, school })
       const lx = px + pw + 7; const maxW = cw - (lx - x) - 5;
       const nf = fit(bold, s.studentName, 8.4, maxW);
       page.drawText(nf.t, { x: lx, y: py - 10, size: nf.s, font: bold, color: P });
-      typeBadge(page, s, lx, py - 19, 'left');
-      let ly = py - 28; const vx = lx + 27;
+      if (badge) typeBadge(page, s, lx, py - 19, 'left');
+      let ly = badge ? py - 28 : py - 19; const vx = lx + 27;
       rows2.forEach(([l, v]) => {
         if (ly < y + 14) return;
         page.drawText(l, { x: lx, y: ly, size: 5.1, font, color: grey });

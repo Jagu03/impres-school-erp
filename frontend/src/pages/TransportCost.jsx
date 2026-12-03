@@ -3,7 +3,7 @@ import { api, errorText } from '../api.js';
 import { Flash, ask, saved } from '../components/alerts.jsx';
 import Drawer from '../components/Drawer.jsx';
 import { DateInput } from '../components/inputs.jsx';
-import { GridTable, useGrid } from '../components/ui.jsx';
+import { GridTable, useGrid, EditBtn, DeleteBtn } from '../components/ui.jsx';
 import { fmtDate, isoDate } from '../format.js';
 import { HostelBanner } from '../components/HostelArt.jsx';
 import { ChartCard, HBarChart, StackedBarChart } from '../components/HostelCharts.jsx';
@@ -156,7 +156,7 @@ export function FuelLog({ rights }) {
       </RangeBar>
       <Flash error={error} />
       <GridTable grid={grid} rowKey={(r) => r.fuelLogId} loading={!rows} total={rows?.length ?? 0} empty="No fuel entries for these dates." rowClass={(r) => (r.isActive ? '' : 'tc-removed')}
-        actions={rights?.canEdit || rights?.canDelete ? (r) => (r.isActive ? <span className="tc-acts">{rights?.canEdit && <button type="button" className="btn small" onClick={() => setEditing(r)}>Edit</button>}{rights?.canDelete && <button type="button" className="btn small danger" onClick={() => remove(r)}>Remove</button>}</span> : <span className="muted small">Removed</span>) : null} />
+        actions={rights?.canEdit || rights?.canDelete ? (r) => (r.isActive ? <span className="tc-acts">{rights?.canEdit && <EditBtn onClick={() => setEditing(r)} />}{rights?.canDelete && <DeleteBtn label="Remove" onClick={() => remove(r)} />}</span> : <span className="muted small">Removed</span>) : null} />
       {editing && <FuelDrawer row={editing.fuelLogId ? editing : null} options={options} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload(); reloadOptions(); }} />}
     </div>
   );
@@ -291,7 +291,7 @@ export function VehicleExpenses({ rights }) {
       <Flash error={error} />
       {byType.length > 0 && <ChartCard title="Spent by type" note={`${fmtDate(from)} to ${fmtDate(to)}`}><HBarChart rows={byType} /></ChartCard>}
       <GridTable grid={grid} rowKey={(r) => r.expenseId} loading={!rows} total={rows?.length ?? 0} empty="No expenses for these dates." rowClass={(r) => (r.isActive ? '' : 'tc-removed')}
-        actions={rights?.canEdit || rights?.canDelete ? (r) => (r.isActive ? <span className="tc-acts">{rights?.canEdit && <button type="button" className="btn small" onClick={() => setEditing(r)}>Edit</button>}{rights?.canDelete && <button type="button" className="btn small danger" onClick={() => remove(r)}>Remove</button>}</span> : <span className="muted small">Removed</span>) : null} />
+        actions={rights?.canEdit || rights?.canDelete ? (r) => (r.isActive ? <span className="tc-acts">{rights?.canEdit && <EditBtn onClick={() => setEditing(r)} />}{rights?.canDelete && <DeleteBtn label="Remove" onClick={() => remove(r)} />}</span> : <span className="muted small">Removed</span>) : null} />
       {editing && <ExpenseDrawer row={editing.expenseId ? editing : null} vehicles={options?.vehicles} onClose={() => setEditing(null)} onDone={() => { setEditing(null); reload(); }} />}
     </div>
   );

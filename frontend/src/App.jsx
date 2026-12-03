@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
@@ -14,8 +14,10 @@ import { AmcLock } from './components/Amc.jsx';
 
 function RequireAuth({ children }) {
   const { session, loading } = useAuth();
+  const where = useLocation();
   if (loading) return <div className="center-page">Connecting to the server…</div>;
-  if (!session) return <Navigate to="/login" replace />;
+  // remember the page asked for (e.g. the attendance QR link opened from a phone) so sign-in comes back to it
+  if (!session) return <Navigate to="/login" replace state={where.pathname.startsWith('/app/') ? { next: `${where.pathname}${where.search}` } : undefined} />;
   if (session.user.mustChangePassword) return <MustChangePassword />;
   if (session.user.otp?.mustSetup) return <MustSetupOtp />;
   return children;

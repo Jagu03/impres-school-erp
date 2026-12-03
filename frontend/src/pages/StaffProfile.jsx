@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { EditBtn, DeleteBtn } from '../components/ui.jsx';
 import { api, errorText } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { Flash, confirm, toast, warn } from '../components/alerts.jsx';
@@ -236,8 +237,8 @@ export default function StaffProfile({ rights }) {
                 <div><b>{x.institutionName}</b><div className="muted small">{[x.designation, x.subjectsTaught].filter(Boolean).join(' · ')}</div>
                   <div className="small">{fmtDate(x.fromDate) || '?'} – {fmtDate(x.toDate) || '?'}{x.reasonForLeaving ? ` · Left: ${x.reasonForLeaving}` : ''}</div></div>
                 <div className="spacer" />
-                {canEdit && <><button type="button" className="btn small" onClick={() => setPrev({ ...x, fromDate: String(x.fromDate ?? '').slice(0, 10), toDate: String(x.toDate ?? '').slice(0, 10) })}>Edit</button>
-                  <button type="button" className="btn small danger" onClick={() => savePrev(null, x)}>Remove</button></>}
+                {canEdit && <><EditBtn onClick={() => setPrev({ ...x, fromDate: String(x.fromDate ?? '').slice(0, 10), toDate: String(x.toDate ?? '').slice(0, 10) })} />
+                  <DeleteBtn label="Remove" onClick={() => savePrev(null, x)} /></>}
               </div>
             ))}
             {data.previous.length === 0 && <div className="muted">No previous schools / institutions recorded.</div>}

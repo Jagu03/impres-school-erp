@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DeleteBtn } from './ui.jsx';
 import { api, errorText } from '../api.js';
 import { confirm, toast } from './alerts.jsx';
 
@@ -123,7 +124,7 @@ export function PhotoBox({ kind, id, photoPath, name = '', canEdit, onChange, si
       {canEdit && (
         <div className="photo-actions">
           <button type="button" className="btn small" disabled={busy} onClick={() => fileRef.current?.click()}>{photoPath ? 'Change photo' : 'Upload photo'}</button>
-          {photoPath && <button type="button" className="btn small danger" disabled={busy} onClick={remove}>Remove</button>}
+          {photoPath && <DeleteBtn label="Remove" disabled={busy} onClick={remove} />}
           <span className="muted small">JPG / PNG · 30 KB – 2 MB · drag a file here</span>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden
             onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />

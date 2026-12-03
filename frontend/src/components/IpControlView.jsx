@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { DeleteBtn } from './ui.jsx';
 import { Flash, confirm, toast } from './alerts.jsx';
 import { fmtDateTime } from '../format.js';
 import UnauthorizedView from './UnauthorizedView.jsx';
@@ -112,7 +113,7 @@ export default function IpControlView({ http, base, errText, superAdmin = false,
             <tr key={r.ipRuleId}><td><span className="apm-out" style={{ '--c': r.scope === 'Block' ? '#c4372f' : '#1f8a4c' }}>{KIND[r.scope]}</span>{r.targetName && <div className="muted small">{r.targetName}</div>}</td>
               {superAdmin && <td className="small">{r.schoolCode || 'All'}</td>}<td className="nowrap"><b>{r.cidr.replace(/\/(32|128)$/, '')}</b></td><td>{r.note}</td>
               <td className="small nowrap">{r.expiresAt ? fmtDateTime(r.expiresAt) : 'No end'}</td><td className="small">{r.createdBy}<div className="muted">{fmtDateTime(r.createdDateTime)}</div></td>
-              <td className="right">{canDelete && <button type="button" className="btn small" disabled={busy} onClick={() => remove(r)}>Remove</button>}</td></tr>))}
+              <td className="right">{canDelete && <DeleteBtn label="Remove" disabled={busy} onClick={() => remove(r)} />}</td></tr>))}
           {data.rules.length === 0 && <tr><td colSpan={superAdmin ? 7 : 6} className="muted center">No addresses yet.</td></tr>}
         </tbody></table></div></div>
 

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorText } from '../api.js';
 import { Flash, confirm, ask, warn } from '../components/alerts.jsx';
-import { GridTable, TypeBadge, useGrid } from '../components/ui.jsx';
+import { GridTable, TypeBadge, useGrid, EditBtn, DeleteBtn } from '../components/ui.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import { fmtDate } from '../format.js';
 
@@ -154,9 +154,9 @@ export default function LessonPlan({ rights }) {
 
   const actions = (p) => <>
     {mine(p) && rights.canEdit && ['Draft', 'Rejected'].includes(p.planStatus) && <>
-      <button type="button" className="btn small" onClick={() => edit(p)}>Edit</button>
+      <EditBtn onClick={() => edit(p)} />
       <button type="button" className="btn small primary" onClick={() => act(p, 'Submit')}>Submit</button>
-      <button type="button" className="btn small danger" onClick={() => act(p, 'Remove')}>Remove</button>
+      <DeleteBtn label="Remove" onClick={() => act(p, 'Remove')} />
     </>}
     {mine(p) && rights.canEdit && p.planStatus === 'Submitted' && !opts.canApprove &&
       <button type="button" className="btn small" onClick={() => act(p, 'Withdraw')}>Withdraw</button>}

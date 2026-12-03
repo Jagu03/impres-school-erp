@@ -6,6 +6,7 @@ import { DateInput } from '../components/inputs.jsx';
 import { fmtDateTime, fmtTime, isoDate } from '../format.js';
 import { metres } from '../components/OsmMap.jsx';
 import { BusArt, routeColor } from './Transport.jsx';
+import { MyReports, ReportProblem } from './TransportIncident.jsx';
 
 /*
  * GPS from the driver's phone (backend: Controllers/TransportPhoneControllers.cs, database/School/20_TransportPhone.sql).
@@ -76,7 +77,15 @@ function useTracker(tripId, onNoTrip) {
   return { ...st, latest: latest.current, flushNow: flush };
 }
 
-function RunCard({ r, now, onStart, busy }) {
+/** The attendant riding this run today (their own, or the substitute when they are on leave). */
+const CrewLine = ({ c }) => (c ? (
+  <div className="mt-crew">🧑‍🤝‍🧑 Attendant: <b>{c.onLeave ? (c.substituteName ?? 'none today') : c.attendantName}</b>
+    {c.onLeave && c.substituteName ? <span className="muted small"> (for {c.attendantName})</span> : ''}
+    {(c.onLeave ? c.substituteContact : c.attendantContact) && <a href={`tel:${c.onLeave ? c.substituteContact : c.attendantContact}`} className="mt-call">📞 Call</a>}
+  </div>
+) : null);
+
+function RunCard({ r, now, onStart, busy, crew }) {
   const t = nowHm(now);
   const canStart = t >= hm(r.startFrom) && t <= hm(r.startUntil);
   return (
@@ -88,11 +97,91 @@ function RunCard({ r, now, onStart, busy }) {
       <div className="mt-veh"><BusArt type={r.vehicleType} size={70} /><div><b>{r.vehicleName}</b><span className="tp-plate">{r.registrationNo}</span></div></div>
       <div className="mt-times"><b>{fmtTime(r.departure)}</b> → <b>{fmtTime(r.arrival)}</b> · {r.students} student{r.students === 1 ? '' : 's'}</div>
       {r.coveringForName && <div className="mt-cover">🔁 You are covering for <b>{r.coveringForName}</b> today</div>}
+      <CrewLine c={crew} />
       {r.tripsToday > 0 && <div className="muted small">Trip done today{r.lastEndedAt ? ` (ended ${fmtTime(String(r.lastEndedAt).slice(11, 16))})` : ''}.</div>}
       <button type="button" className="btn primary mt-big" disabled={!canStart || busy} onClick={() => onStart(r)}>
         {canStart ? (r.tripsToday > 0 ? '▶ Start again' : '▶ Start trip') : t < hm(r.startFrom) ? `Starts from ${fmtTime(r.startFrom)}` : 'Run is over'}
       </button>
     </article>
+  );
+}
+
+/* --------------------------------------------------------------------- location permission: find out why, show the steps */
+/** Which phone and browser this is (only to show the right settings steps). */
+function phoneInfo() {
+  const ua = navigator.userAgent || '';
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inApp = /WhatsApp|FBAN|FBAV|Instagram|Line\/|Telegram|GSA\//i.test(ua) || (!ios && /; wv\)/.test(ua));
+  const browser = inApp ? 'in-app' : ios ? (/CriOS/.test(ua) ? 'Chrome' : /FxiOS/.test(ua) ? 'Firefox' : /EdgiOS/.test(ua) ? 'Edge' : 'Safari')
+    : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /EdgA/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chrome/.test(ua) ? 'Chrome' : 'browser';
+  const samsung = /SM-|Samsung/i.test(ua);
+  return { ios, android: /Android/i.test(ua), inApp, browser, samsung, label: `${ios ? 'iPhone' : samsung ? 'Samsung' : /Android/i.test(ua) ? 'Android' : 'Computer'} · ${inApp ? 'app browser (WhatsApp / other app)' : browser}` };
+}
+
+/**
+ * Asks for one position. Result: { ok, coords } or { ok: false, kind } where kind is
+ * insecure | inapp | site (this site is blocked in the browser) | app (the browser app may not use location) | off (no GPS / location off) | slow.
+ */
+async function askLocation() {
+  const info = phoneInfo();
+  if (!window.isSecureContext || !navigator.geolocation) return { ok: false, kind: 'insecure', info };
+  const before = await navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state).catch(() => null) ?? null;
+  if (before === 'denied') return { ok: false, kind: info.inApp ? 'inapp' : 'site', info };
+  const t0 = Date.now();
+  return new Promise((done) => navigator.geolocation.getCurrentPosition(
+    (p) => done({ ok: true, coords: p.coords, info }),
+    (e) => {
+      // refused at once without a question on screen = the phone does not let the browser use location
+      const fast = Date.now() - t0 < 1500;
+      const kind = e.code === 1 ? (info.inApp ? 'inapp' : fast && before !== 'denied' ? 'app' : 'site') : e.code === 2 ? 'off' : 'slow';
+      done({ ok: false, kind, info });
+    },
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }));
+}
+
+/** The settings steps for this phone and browser. */
+function locationSteps(kind, info) {
+  const b = info.browser;
+  if (kind === 'insecure') return ['Location works only on an https:// address. Ask the school office for the https link.'];
+  if (kind === 'inapp') return [
+    'This link is open inside WhatsApp (or another app), which blocks location.',
+    info.ios ? 'Tap the share icon or ⋯ and choose "Open in Safari" (or copy the link and paste it in Safari / Chrome).' : 'Tap ⋮ (top right) and choose "Open in Chrome" (or copy the link and paste it in Chrome).',
+    'Sign in there and press Start trip again.',
+  ];
+  if (kind === 'off') return [
+    info.ios ? 'Open Settings → Privacy & Security → Location Services and turn it ON.' : 'Swipe down from the top of the screen and turn ON Location.',
+    'Go outside or near a window for a better GPS signal, then press Try again.',
+  ];
+  if (kind === 'slow') return ['The GPS signal is weak. Go outside or near a window, make sure Location is ON, then press Try again.'];
+  const appSteps = info.ios
+    ? (b === 'Safari'
+      ? ['Open Settings → Privacy & Security → Location Services: turn it ON.', 'In the same list tap "Safari Websites" → choose "While Using the App" and turn ON "Precise Location".']
+      : ['Open Settings → Privacy & Security → Location Services: turn it ON.', `In the same list tap "${b}" → choose "While Using the App" and turn ON "Precise Location".`])
+    : b === 'Samsung Internet'
+      ? ['Open Settings → Apps → Samsung Internet → Permissions → Location → "Allow only while using the app".', 'Also check Settings → Location is ON.']
+      : [`Open Settings → Apps → ${b} → Permissions → Location → "Allow only while using the app" and turn ON "Use precise location".`, 'Also check that Location is ON (swipe down from the top).'];
+  const siteSteps = info.ios
+    ? (b === 'Safari'
+      ? ['In Safari tap "aA" (left of the address) → Website Settings → Location → Allow.', 'If you do not see it: Settings → Apps → Safari → Location → "Ask" or "Allow".']
+      : [`${b} remembers a "Don't Allow": close ${b} completely (swipe it away), open the link again and tap Allow when asked.`, `If it is still blocked: Settings → ${b} → Location → "While Using the App".`])
+    : b === 'Samsung Internet'
+      ? ['Tap the menu ≡ → Settings → Sites and downloads → Site permissions → Location.', 'Find this site (trycloudflare) and choose Allow (or remove it from the blocked list).']
+      : [`Tap the icon left of the address (tune / lock) → Permissions → Location → Allow.`, `Or: ${b} ⋮ → Settings → Site settings → Location → under "Blocked" tap this site → Allow.`];
+  return kind === 'app' ? [...appSteps, ...siteSteps.slice(0, 1)] : [...siteSteps, ...appSteps.slice(0, 1)];
+}
+
+function LocationHelp({ result, onRetry, busy }) {
+  if (!result) return null;
+  if (result.ok) return <div className="card mt-loc ok">✅ <b>Location works</b> · accuracy about ±{Math.round(result.coords.accuracy)} m. You can start the trip.</div>;
+  const title = { insecure: 'Location needs a secure address', inapp: 'Open this link in Chrome or Safari', off: 'Location (GPS) is off or has no signal', slow: 'GPS signal is weak', app: `The phone does not let ${result.info.browser} use location`, site: 'Location is blocked for this site' }[result.kind];
+  return (
+    <section className="card mt-loc">
+      <b>📍 {title}</b>
+      <span className="muted small">Your phone: {result.info.label}</span>
+      <ol>{locationSteps(result.kind, result.info).map((s) => <li key={s}>{s}</li>)}</ol>
+      <span className="muted small">After changing a setting, come back here (reload the page if needed) and press Try again.</span>
+      <button type="button" className="btn primary" onClick={onRetry} disabled={busy}>Try again</button>
+    </section>
   );
 }
 
@@ -107,17 +196,24 @@ export function MyTrip() {
   // refresh the run list every minute when no trip runs (start buttons open at their time)
   useEffect(() => { if (open) return undefined; const t = setInterval(load, 60000); return () => clearInterval(t); }, [open, load]);
 
+  const [crew, setCrew] = useState([]);           // today's attendant on each of my runs
+  useEffect(() => { api.get('/transport/my-trip/crew').then((r) => setCrew(r.data)).catch(() => setCrew([])); }, []);
+  const crewFor = (r) => crew.find((c) => c.assignmentId === r.assignmentId && c.session === r.session);
+  const [report, setReport] = useState(false);   // the Report a problem form
+  const [reportKey, setReportKey] = useState(0);
+  const [loc, setLoc] = useState(null);   // result of the last location check (steps when blocked)
+  const [pending, setPending] = useState(null);   // the run to start after Try again
+  async function testLocation() { setBusy(true); setLoc(await askLocation()); setBusy(false); }
   async function start(r) {
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setPending(r);
     try {
-      if (!window.isSecureContext || !navigator.geolocation) throw new Error('Location works only on a secure (https) address. Ask the school office.');
-      // ask for the location first, so the browser shows its permission question now
-      await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, (e) => rej(new Error(e.code === 1
-        ? 'Location is blocked. Allow location for this site in the browser settings (lock icon next to the address), then try again.'
-        : 'Could not get your location. Turn on location (GPS) on the phone and try again.')), { enableHighAccuracy: true, timeout: 20000 }));
+      // ask for the location first, so the browser shows its permission question now; when it is refused, show the steps for this phone
+      const res = await askLocation();
+      setLoc(res.ok ? null : res);
+      if (!res.ok) return;
       const { data } = await api.post('/transport/my-trip/start', { assignmentId: r.assignmentId, session: r.session });
-      saved(data.message, 'Trip started'); await load();
-    } catch (e) { setError(e?.response ? errorText(e) : e.message); } finally { setBusy(false); }
+      setPending(null); saved(data.message, 'Trip started'); await load();
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   }
   async function end() {
     if (!(await confirm({ title: 'End this trip?', text: 'Your location will stop being shared.', confirmText: 'End trip', danger: true }))) return;
@@ -141,7 +237,8 @@ export function MyTrip() {
         <span aria-hidden="true" style={{ fontSize: 44 }}>🧑‍✈️</span>
       </section>
       <Flash error={error} />
-      {d.driver.licenseExpired && <div className="card tp-warn">🪪 Your driving license has expired. Trips cannot be started. Contact the transport office.</div>}
+      <button type="button" className="btn mt-report" onClick={() => setReport(true)}>⚠ Report a problem <span className="muted small">accident, breakdown, injury, late…</span></button>
+      {d.driver.licenseExpired &&<div className="card tp-warn">🪪 Your driving license has expired. Trips cannot be started. Contact the transport office.</div>}
 
       {open ? (
         <section className={`card mt-live ${trk.gps === 'ok' ? 'on' : 'warn'}`} style={{ '--rc': routeColor(open.routeCode) }}>
@@ -149,6 +246,7 @@ export function MyTrip() {
             <span className={`mt-pulse ${trk.gps === 'ok' ? '' : 'off'}`} aria-hidden="true" />
             <div><b>{trk.gps === 'ok' ? 'Sharing your location' : gpsText}</b><div className="muted small">{open.routeCode} · {open.vehicleName} ({open.registrationNo}) · {open.session} · started {fmtTime(String(open.openTripStartedAt).slice(11, 16))}</div></div>
           </div>
+          <CrewLine c={crewFor(open)} />
           <div className="mt-stats">
             <div><b>{trk.speed != null ? `${trk.speed}` : '—'}</b><span>km/h</span></div>
             <div><b>{trk.accuracy != null ? `±${trk.accuracy}` : '—'}</b><span>metres</span></div>
@@ -168,9 +266,13 @@ export function MyTrip() {
         </section>
       ) : (
         <>
-          <h3 className="hdash-h">Today's runs</h3>
+          <LocationHelp result={loc} busy={busy} onRetry={() => (pending ? start(pending) : testLocation())} />
+          <div className="mt-head-row">
+            <h3 className="hdash-h">Today's runs</h3>
+            <button type="button" className="btn small" onClick={testLocation} disabled={busy}>📍 Test location</button>
+          </div>
           <div className="mt-runs">
-            {(d.runs ?? []).map((r) => <RunCard key={`${r.assignmentId}-${r.session}`} r={r} now={d.now} onStart={start} busy={busy || d.driver.licenseExpired} />)}
+            {(d.runs ?? []).map((r) => <RunCard key={`${r.assignmentId}-${r.session}`} r={r} now={d.now} onStart={start} busy={busy || d.driver.licenseExpired} crew={crewFor(r)} />)}
             {!d.runs?.length && <div className="card muted center">No run for you today (no route, or you are on leave).</div>}
           </div>
           <section className="card mt-tips">
@@ -184,6 +286,8 @@ export function MyTrip() {
           </section>
         </>
       )}
+      <MyReports refreshKey={reportKey} />
+      {report && <ReportProblem pos={pos} onClose={() => setReport(false)} onDone={() => { setReport(false); setReportKey((k) => k + 1); }} />}
     </div>
   );
 }

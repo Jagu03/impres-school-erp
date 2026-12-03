@@ -3748,6 +3748,7 @@ BEGIN
     SET NOCOUNT ON;
     SELECT S.StudentId, S.AdmissionNo, E.RollNo, CONCAT_WS(' ', S.FirstName, S.MiddleName, S.LastName) AS StudentName, S.FirstName, S.Gender, S.Dob,
            S.AdmissionDate, S.BloodGroup, S.FatherName, S.MotherName, ISNULL(S.FatherMobileNo, ISNULL(S.MotherMobileNo, S.MobileNo)) AS MobileNo,
+           S.FatherMobileNo, S.MotherMobileNo,
            S.CommunicationAddress AS Address, S.PhotoPath, S.StudentStatus, S.StudentType, CM.ClassName, SM.SectionName, AY.YearName
     FROM SchoolAcad.StudentClassEnrollment E
     INNER JOIN SchoolAcad.StudAdmnInfo S            ON S.StudentId = E.StudentId
@@ -3834,6 +3835,7 @@ BEGIN
         UNION ALL SELECT 10, N'Block', N'Students'' elective choices', (SELECT COUNT(1) FROM SchoolAcad.StudentElectiveSubjectMapping WHERE ClassId = @ClassId)
         UNION ALL SELECT 11, N'Block', N'Student applications', (SELECT COUNT(1) FROM SchoolAcad.AdmissionApplication WHERE ApplyingClassId = @ClassId)
         UNION ALL SELECT 12, N'Block', N'Students first admitted to this class', (SELECT COUNT(1) FROM SchoolAcad.StudAdmnInfo WHERE AdmissionClassId = @ClassId)
+        UNION ALL SELECT 15, N'Block', N'Finalized timetables', (SELECT COUNT(1) FROM SchoolAcad.TimetableFinalize WHERE ClassSectionAllotmentId IN (SELECT Id FROM @C))
         UNION ALL SELECT 13, N'Block', N'Circulars for this class', (SELECT COUNT(1) FROM SchoolAcad.Circular WHERE ClassId = @ClassId)
         UNION ALL SELECT 14, N'Block', N'Events only for this class', (SELECT COUNT(1) FROM SchoolAcad.AcademicCalendarEventClass A WHERE A.ClassId = @ClassId
                          AND NOT EXISTS (SELECT 1 FROM SchoolAcad.AcademicCalendarEventClass B WHERE B.EventId = A.EventId AND B.ClassId <> @ClassId))

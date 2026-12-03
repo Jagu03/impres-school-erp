@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { CustomizePanel, useTheme } from '../theme.jsx';
 import { MODULE_EMOJI, MODULE_GROUPS, buildMenu, groupOf } from '../menuTree.jsx';
@@ -13,6 +13,7 @@ import { OtpDrawer } from '../components/Otp.jsx';
 import { AmcBanner } from '../components/Amc.jsx';
 import { AskAiPanel, clearAskAi } from './AskAI.jsx';
 import { folderArt } from '../components/HostelArt.jsx';
+import { AlertBell } from './HostelParentAlerts.jsx';
 
 const OPEN_KEY = 'erp.menu.open';
 const readOpen = () => { try { return new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || '[]')); } catch { return new Set(); } };
@@ -23,12 +24,17 @@ export default function Layout() {
   const location = useLocation();
   useUsageTracker();     // application usage time (see components/usage.js)
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [hidden, setHidden] = useState(false);       // desktop: sidebar hidden
+  // desktop: sidebar hidden (remembered on this browser); the content then takes the full width
+  const [hidden, setHiddenState] = useState(() => { try { return localStorage.getItem('erp.sidebar.hidden') === '1'; } catch { return false; } });
+  const setHidden = (v) => { setHiddenState(v); try { localStorage.setItem('erp.sidebar.hidden', v ? '1' : '0'); } catch { /* ignore */ } };
   const [customize, setCustomize] = useState(false);
   const [pass, setPass] = useState(false);
   const [otp, setOtp] = useState(false);
   const [askAi, setAskAi] = useState(false);
   const canAskAi = session.user.role !== 'Student' && (session.menu ?? []).some((m) => m.screenCode === 'ASK_AI');
+  // hostel notices for parents: a bell in the top bar of student logins
+  const hasAlerts = session.user.role === 'Student' && (session.menu ?? []).some((m) => m.screenCode === 'MY_ALERTS');
+  const navigate = useNavigate();
   const myOtp = session.user.otp;
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState(readOpen);
@@ -143,7 +149,7 @@ export default function Layout() {
       </aside>
       <div className="main">
         <header className="topbar">
-          <button className="icon-btn" aria-label="Show or hide the menu"
+          <button className="icon-btn" aria-label="Show or hide the menu" title={hidden ? 'Show the menu' : 'Hide the menu (full-width screen)'} aria-expanded={!hidden}
             onClick={() => (window.matchMedia('(max-width: 860px)').matches ? setMobileOpen(!mobileOpen) : setHidden(!hidden))}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
@@ -155,6 +161,7 @@ export default function Layout() {
           {canAskAi && activeCode !== 'ASK_AI' && <button className="btn ai-top-btn" title="Ask AI about the school's data" aria-label="Ask AI" onClick={() => setAskAi(true)}>
             <span aria-hidden="true">✨</span><span className="ai-top-text">Ask AI</span>
           </button>}
+          {hasAlerts && <AlertBell onOpen={() => navigate('/app/my_alerts')} />}
           <button className="icon-btn" title={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             aria-label="Toggle dark mode" onClick={() => update({ mode: resolved === 'dark' ? 'light' : 'dark' })}>
             {resolved === 'dark'

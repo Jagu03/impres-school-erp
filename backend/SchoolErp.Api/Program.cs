@@ -157,8 +157,9 @@ app.Use(async (http, next) =>
     h["X-Content-Type-Options"] = "nosniff";
     h["X-Frame-Options"] = "SAMEORIGIN";
     h["Referrer-Policy"] = "strict-origin-when-cross-origin";
-    // geolocation=(self): only this site may ask for the location (the driver's My Trip screen); camera and microphone stay off
-    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)";
+    // only this site (no other site or embedded frame) may ask for the location (driver's My Trip, staff QR attendance)
+    // and the camera (Scan Attendance QR reads the gate QR in the page); the microphone stays off
+    h["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=(self)";
     await next();
 });
 

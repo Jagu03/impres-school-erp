@@ -30,6 +30,7 @@ export default function Admission({ rights }) {
   const [form, setForm] = useState({});
   const [cls, setCls] = useState('');
   const [q, setQ] = useState('');
+  const [only, setOnly] = useState('');   // tile filter: Female | Male | other (from another school)
   const [view, setView] = useState('cards');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,9 +48,9 @@ export default function Admission({ rights }) {
   }, [pending]);
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return pending.filter((a) => (!cls || a.className === cls)
+    return pending.filter((a) => (!cls || a.className === cls) && (!only || (only === 'other' ? !!a.previousSchool : a.gender === only))
       && (!t || `${a.studentName} ${a.applicationNo} ${a.fatherName ?? ''} ${a.fatherMobileNo ?? ''}`.toLowerCase().includes(t)));
-  }, [pending, cls, q]);
+  }, [pending, cls, q, only]);
   const grid = useGrid(list, APP_COLUMNS, { id: 'STUDENT_ADMISSION', title: 'Pending Applications' });
   const full = (s) => s.maxStrength != null && s.strength >= s.maxStrength;
 
@@ -123,12 +124,13 @@ export default function Admission({ rights }) {
       <Flash error={error} notice={notice} />
 
       <div className="hw-tiles">
-        <div className="hw-tile static" style={{ '--c': '#b7791f' }}><b>{pending.length}</b><span>Waiting for admission</span></div>
-        <div className="hw-tile static" style={{ '--c': '#2457c5' }}><b>{classes.length}</b><span>Classes applied for</span></div>
-        <div className="hw-tile static" style={{ '--c': '#be185d' }}><b>{pending.filter((a) => a.gender === 'Female').length}</b><span>Girls</span></div>
-        <div className="hw-tile static" style={{ '--c': '#1d4ed8' }}><b>{pending.filter((a) => a.gender === 'Male').length}</b><span>Boys</span></div>
-        <div className="hw-tile static" style={{ '--c': '#7b4fc4' }}><b>{pending.filter((a) => a.previousSchool).length}</b><span>From another school</span></div>
+        <button type="button" className={`hw-tile ${!only && !cls ? 'on' : ''}`} style={{ '--c': '#b7791f' }} onClick={() => { setOnly(''); setCls(''); }} aria-pressed={!only && !cls}><b>{pending.length}</b><span>Waiting for admission</span></button>
+        <button type="button" className={`hw-tile ${cls ? 'on' : ''}`} style={{ '--c': '#2457c5' }} title="Pick a class below" onClick={() => document.querySelector('.adm .hw-chips')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><b>{classes.length}</b><span>Classes applied for{cls ? ` · ${cls}` : ''}</span></button>
+        <button type="button" className={`hw-tile ${only === 'Female' ? 'on' : ''}`} style={{ '--c': '#be185d' }} onClick={() => setOnly(only === 'Female' ? '' : 'Female')} aria-pressed={only === 'Female'}><b>{pending.filter((a) => a.gender === 'Female').length}</b><span>Girls</span></button>
+        <button type="button" className={`hw-tile ${only === 'Male' ? 'on' : ''}`} style={{ '--c': '#1d4ed8' }} onClick={() => setOnly(only === 'Male' ? '' : 'Male')} aria-pressed={only === 'Male'}><b>{pending.filter((a) => a.gender === 'Male').length}</b><span>Boys</span></button>
+        <button type="button" className={`hw-tile ${only === 'other' ? 'on' : ''}`} style={{ '--c': '#7b4fc4' }} onClick={() => setOnly(only === 'other' ? '' : 'other')} aria-pressed={only === 'other'}><b>{pending.filter((a) => a.previousSchool).length}</b><span>From another school</span></button>
       </div>
+      {(only || cls) && <div className="tile-filter">Showing: <b>{[cls, { Female: 'Girls', Male: 'Boys', other: 'From another school' }[only]].filter(Boolean).join(' · ')}</b> ({list.length}) <button type="button" className="link-btn" onClick={() => { setOnly(''); setCls(''); }}>Show all</button></div>}
 
       {admitting && (
         <form className="card adm-panel" onSubmit={admit} noValidate>

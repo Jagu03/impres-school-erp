@@ -4,7 +4,8 @@ import { confirm, toast, warn } from './alerts.jsx';
 import Drawer from './Drawer.jsx';
 import { fmtDateTime } from '../format.js';
 
-const base = (screen) => (['CLASS', 'SECTION', 'CLASS_SECTION'].includes(screen) ? '/class-delete' : screen.startsWith('HOSTEL') ? '/hostel-delete' : '/record-delete');
+const base = (screen) => (['CLASS', 'SECTION', 'CLASS_SECTION'].includes(screen) ? '/class-delete' : screen.startsWith('HOSTEL') ? '/hostel-delete'
+  : screen.startsWith('TRANSPORT') ? '/transport-delete' : '/record-delete');
 
 /** Delete a class / section / class-section: what is linked, where to move the students, the reason. */
 export function DeleteDrawer({ screen, id, name, acadYearId, onClose, onDone }) {

@@ -13,6 +13,29 @@ import { fmtDate, isIsoDate } from '../format.js';
  *   elective  – Yes purple, component – Yes teal, holiday – Yes red, break – Yes amber
  *   flag    – Yes blue,  No grey       (anything else: Compulsory, Pass grade …)
  */
+/* =====================================================================================================
+   Edit and Delete buttons used on every screen (one look everywhere)
+   ===================================================================================================== */
+const PENCIL = 'M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3zM13.5 7.5l3 3';
+const BIN = 'M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3';
+const ActIcon = ({ d }) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+);
+
+/** ✏️ Edit: pencil icon with the word. `big` drops the small size (drawers and detail panels). */
+export function EditBtn({ label = 'Edit', big = false, className = '', ...rest }) {
+  return <button type="button" className={`btn ${big ? '' : 'small'} act-edit ${className}`} title={label} {...rest}><ActIcon d={PENCIL} /><span>{label}</span></button>;
+}
+
+/** 🗑 Delete: a dustbin icon (the label is the tooltip and what screen readers say); `showLabel` also writes the word. */
+export function DeleteBtn({ label = 'Delete', showLabel = false, big = false, className = '', ...rest }) {
+  return (
+    <button type="button" className={`btn ${big ? '' : 'small'} act-del ${showLabel ? '' : 'icon-only'} ${className}`} title={label} aria-label={label} {...rest}>
+      <ActIcon d={BIN} />{showLabel && <span>{label}</span>}
+    </button>
+  );
+}
+
 export function YesNo({ value, tone = 'flag' }) {
   return <span className={`yn yn-${tone} ${value ? 'yes' : 'no'}`}>{value ? 'Yes' : 'No'}</span>;
 }

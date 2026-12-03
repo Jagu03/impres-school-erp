@@ -1,4 +1,5 @@
 import { fmtDateTime } from '../format.js';
+import { EditBtn, DeleteBtn } from '../components/ui.jsx';
 
 /*
  * Grade Creation list and the grading-scale table on the grade card. Each grade shows:
@@ -67,7 +68,7 @@ export function GradeScaleTable({ grades, compact = false, onEdit, canEdit, onDe
                 <div className="gs-sub">{g.modifiedDateTime ? `by ${g.lastUpdatedBy}` : 'not changed since created'}</div>
               </td>
             )}
-            {!compact && (canEdit || onDelete) && <td className="right nowrap">{canEdit && <button className="btn small" onClick={() => onEdit(g)}>Edit</button>} {onDelete && <button type="button" className="btn small danger" onClick={() => onDelete(g)}>Delete</button>}</td>}
+            {!compact && (canEdit || onDelete) && <td className="right nowrap">{canEdit && <EditBtn onClick={() => onEdit(g)} />} {onDelete && <DeleteBtn onClick={() => onDelete(g)} />}</td>}
           </tr>
         ))}
       </tbody>

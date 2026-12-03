@@ -971,6 +971,16 @@ BEGIN
         SET @Result = 'The specified Class-Section does not exist.';
         RETURN 1;
     END
+    -- a finalized timetable (29_TimetableFinalize.sql) cannot change until its range ends
+    DECLARE @LockFrom DATE, @LockTo DATE;
+    SELECT TOP 1 @LockFrom = FromDate, @LockTo = ToDate FROM SchoolAcad.TimetableFinalize
+    WHERE ClassSectionAllotmentId = @ClassSectionAllotmentId AND ToDate >= CAST(GETDATE() AS DATE) ORDER BY FromDate;
+    IF @LockTo IS NOT NULL
+    BEGIN
+        SET @Result = CONCAT('This timetable is finalized from ', FORMAT(@LockFrom, 'dd/MM/yyyy'), ' to ', FORMAT(@LockTo, 'dd/MM/yyyy'),
+                             ' and cannot be changed. Use the Alternative Timetable for a change on a day.');
+        RETURN 1;
+    END
     IF @DayOfWeek NOT BETWEEN 1 AND 6
     BEGIN
         SET @Result = 'Day must be Monday to Saturday.';

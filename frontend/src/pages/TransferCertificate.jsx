@@ -100,7 +100,7 @@ export function TcCertificate({ tc, profile, duplicate }) {
   );
 }
 
-function IssueForm({ studentId, onDone, onCancel, existing }) {
+function IssueForm({ studentId, onDone, onCancel, existing, letterhead }) {
   const [pre, setPre] = useState(null);
   const [form, setForm] = useState(null);
   const [error, setError] = useState('');
@@ -144,53 +144,76 @@ function IssueForm({ studentId, onDone, onCancel, existing }) {
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   }
 
+  const pct = Number(form.workingDays) > 0 && form.daysPresent !== '' ? Math.round((Number(form.daysPresent) / Number(form.workingDays)) * 100) : null;
+  const Pick = ({ k, options }) => (
+    <div className="tcf-picks">{options.map((o) => <button key={o} type="button" className={`chip ${form[k] === o ? 'on' : ''}`} onClick={() => set(k, o)}>{o}</button>)}</div>
+  );
+  const preview = { ...pre, ...form, tcNo: existing?.tcNo ?? 'TC (new)', yearName: pre.yearName, studentName: pre.studentName, dob: pre.dob, admissionNo: pre.admissionNo, admissionDate: pre.admissionDate,
+    workingDays: form.workingDays === '' ? null : form.workingDays, daysPresent: form.daysPresent === '' ? null : form.daysPresent, isCancelled: false };
+
   return (
-    <form className="card form" onSubmit={save}>
-      <div className="record-head">
+    <form className="tcf" onSubmit={save}>
+      <div className="card tcf-head">
         <AuthImg url={photoUrl('student', pre.studentId, pre.photoPath)} alt="" className="grid-photo lg"
           fallback={<span className="grid-photo lg none">{pre.studentName?.[0]}</span>} />
         <div>
-          <h3 style={{ margin: 0 }}>{existing ? `Correct ${existing.tcNo}` : 'Issue Transfer Certificate'} — {pre.studentName}</h3>
+          <div className="drawer-kicker">{existing ? `Correct ${existing.tcNo}` : 'Issue Transfer Certificate'}</div>
+          <h3 style={{ margin: '2px 0' }}>{pre.studentName}</h3>
           <div className="muted small">{pre.admissionNo} · {pre.classAtLeaving ?? form.classAtLeaving} · admitted {fmtDate(pre.admissionDate)} · DOB {fmtDate(pre.dob)}
             {pre.studentStatus && pre.studentStatus !== 'Active' && <> · <TypeBadge name={pre.studentStatus} /></>}</div>
         </div>
+        <ol className="tcf-steps"><li className="done">Pick student</li><li className="now">Check details</li><li>Issue &amp; print</li></ol>
       </div>
       <Flash error={error} />
       {!existing && (
-        <div className="alert info" style={{ marginBottom: 12 }}>
-          The details below are filled in from the records{midYear ? '. The student is leaving during the year, so promotion is "not applicable" and the attendance is up to the leaving date' : ''}.
-          Check them, then save. Saving marks the student as <b>TC</b> and closes their login.
+        <div className="alert info">
+          Filled in from the records{midYear ? '. The student is leaving during the year, so promotion is "not applicable" and the attendance is up to the leaving date' : ''}.
+          Check each section; the preview certificate shows exactly what will print. Issuing marks the student as <b>TC</b> and closes their login.
         </div>
       )}
-      <div className="form-grid">
-        <label>Date of leaving<DateInput required value={form.leavingDate} max={isoDate()} onChange={(e) => set('leavingDate', e.target.value)} /></label>
-        <label>Date of issue<DateInput required value={form.issueDate} onChange={(e) => set('issueDate', e.target.value)} /></label>
-        <label>Class at leaving<input maxLength={100} value={form.classAtLeaving ?? ''} onChange={(e) => set('classAtLeaving', e.target.value)} /></label>
-        <label className="wide">Reason for leaving
-          <input required list="tc-reasons" maxLength={500} value={form.reasonForLeaving} onChange={(e) => set('reasonForLeaving', e.target.value)} placeholder="e.g. Parent transferred to Chennai" />
-        </label>
-        <label>Last exam taken<input maxLength={200} value={form.lastExamTaken ?? ''} onChange={(e) => set('lastExamTaken', e.target.value)} placeholder="e.g. Half Yearly Exam 2026-27" /></label>
-        <label>Result
-          <select value={form.examResult ?? ''} onChange={(e) => set('examResult', e.target.value)}>
-            <option value="">—</option><option>Passed</option><option>Failed</option><option>Result pending</option>
-          </select>
-        </label>
-        <label className="wide">Qualified for promotion
-          <input required list="tc-promotion" maxLength={100} value={form.qualifiedForPromotion} onChange={(e) => set('qualifiedForPromotion', e.target.value)} />
-        </label>
-        <label className="wide">Subjects studied<input maxLength={500} value={form.subjectsStudied ?? ''} onChange={(e) => set('subjectsStudied', e.target.value)} /></label>
-        <label>Medium of instruction<input list="tc-medium" maxLength={50} value={form.mediumOfInstruction ?? ''} onChange={(e) => set('mediumOfInstruction', e.target.value)} /></label>
-        <label>Working days this year<input type="number" min={0} max={300} step={0.5} value={form.workingDays ?? ''} onChange={(e) => set('workingDays', e.target.value)} /></label>
-        <label>Days present<input type="number" min={0} max={300} step={0.5} value={form.daysPresent ?? ''} onChange={(e) => set('daysPresent', e.target.value)} /></label>
-        <label>Conduct and character
-          <input list="tc-conduct" maxLength={50} value={form.conduct} onChange={(e) => set('conduct', e.target.value)} />
-        </label>
-        <label>All dues paid
-          <select value={form.feeDuesCleared ? '1' : '0'} onChange={(e) => set('feeDuesCleared', e.target.value === '1')}>
-            <option value="1">Yes</option><option value="0">No</option>
-          </select>
-        </label>
-        <label className="wide">Remarks<input maxLength={500} value={form.remarks ?? ''} onChange={(e) => set('remarks', e.target.value)} /></label>
+      <div className="tcf-layout">
+        <div className="tcf-form">
+          <section className="card tcf-sec">
+            <h4><span>1</span> Leaving</h4>
+            <div className="form-grid">
+              <label>Date of leaving<DateInput required value={form.leavingDate} max={isoDate()} onChange={(e) => set('leavingDate', e.target.value)} /></label>
+              <label>Date of issue<DateInput required value={form.issueDate} onChange={(e) => set('issueDate', e.target.value)} /></label>
+              <label>Class at leaving<input maxLength={100} value={form.classAtLeaving ?? ''} onChange={(e) => set('classAtLeaving', e.target.value)} /></label>
+              <label className="wide">Reason for leaving
+                <input required list="tc-reasons" maxLength={500} value={form.reasonForLeaving} onChange={(e) => set('reasonForLeaving', e.target.value)} placeholder="Type or pick below" />
+              </label>
+            </div>
+            <Pick k="reasonForLeaving" options={REASONS} />
+          </section>
+          <section className="card tcf-sec">
+            <h4><span>2</span> Studies and last exam</h4>
+            <div className="form-grid">
+              <label>Last exam taken<input maxLength={200} value={form.lastExamTaken ?? ''} onChange={(e) => set('lastExamTaken', e.target.value)} placeholder="e.g. Half Yearly Exam 2026-27" /></label>
+              <div className="tcf-field"><span>Result</span><Pick k="examResult" options={['Passed', 'Failed', 'Result pending']} /></div>
+              <label className="wide">Qualified for promotion
+                <input required list="tc-promotion" maxLength={100} value={form.qualifiedForPromotion} onChange={(e) => set('qualifiedForPromotion', e.target.value)} />
+              </label>
+              <label className="wide">Subjects studied<input maxLength={500} value={form.subjectsStudied ?? ''} onChange={(e) => set('subjectsStudied', e.target.value)} /></label>
+              <div className="tcf-field"><span>Medium of instruction</span><Pick k="mediumOfInstruction" options={['English', 'Tamil', 'Hindi']} /></div>
+            </div>
+          </section>
+          <section className="card tcf-sec">
+            <h4><span>3</span> Attendance, conduct and dues</h4>
+            <div className="form-grid">
+              <label>Working days this year<input type="number" min={0} max={300} step={0.5} value={form.workingDays ?? ''} onChange={(e) => set('workingDays', e.target.value)} /></label>
+              <label>Days present<input type="number" min={0} max={300} step={0.5} value={form.daysPresent ?? ''} onChange={(e) => set('daysPresent', e.target.value)} /></label>
+              <div className="tcf-field"><span>Attendance</span><b className={`tcf-pct ${pct != null && pct < 75 ? 'low' : ''}`}>{pct != null ? `${pct}%` : '—'}</b></div>
+              <div className="tcf-field wide"><span>Conduct and character</span><Pick k="conduct" options={CONDUCT} /></div>
+              <div className="tcf-field"><span>All dues paid</span>
+                <div className="tcf-picks"><button type="button" className={`chip ${form.feeDuesCleared ? 'on' : ''}`} onClick={() => set('feeDuesCleared', true)}>Yes</button><button type="button" className={`chip ${!form.feeDuesCleared ? 'on bad' : ''}`} onClick={() => set('feeDuesCleared', false)}>No</button></div></div>
+              <label className="wide">Remarks<input maxLength={500} value={form.remarks ?? ''} onChange={(e) => set('remarks', e.target.value)} /></label>
+            </div>
+          </section>
+        </div>
+        <aside className="tcf-preview">
+          <div className="muted small tcf-preview-head">Preview: what will print</div>
+          <div className="tcf-paper"><TcCertificate tc={preview} profile={letterhead} /></div>
+        </aside>
       </div>
       <datalist id="tc-reasons">{REASONS.map((r) => <option key={r} value={r} />)}</datalist>
       <datalist id="tc-conduct">{CONDUCT.map((r) => <option key={r} value={r} />)}</datalist>
@@ -200,9 +223,11 @@ function IssueForm({ studentId, onDone, onCancel, existing }) {
         {pre.nextClassName && <option value={`Yes, to ${pre.nextClassName}`} />}
         <option value="No" />
       </datalist>
-      <div className="actions">
-        <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : existing ? 'Save changes' : 'Issue TC'}</button>
+      <div className="se-savebar tcf-bar">
+        <span>{existing ? 'Save the corrected details.' : <>Issuing marks <b>{pre.studentName}</b> as TC and closes the login.</>}</span>
+        <div className="spacer" />
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+        <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : existing ? 'Save changes' : 'Issue TC'}</button>
       </div>
     </form>
   );
@@ -237,7 +262,14 @@ export default function TransferCertificate({ rights }) {
     api.get('/tc/students', { params: { classSectionAllotmentId: csa } }).then((r) => setStudents(r.data)).catch((e) => setError(errorText(e)));
   }, [csa]);
 
-  const grid = useGrid(register, REGISTER_COLUMNS, { id: 'TC_REGISTER', title: 'TC Register' });
+  // student picker filters (Issue TC) and register filter (tiles)
+  const [pickQ, setPickQ] = useState('');
+  const [pickOnly, setPickOnly] = useState('');
+  const pickList = students.filter((s) => (!pickOnly || (pickOnly === 'ready' ? !s.transferCertificateId && s.studentStatus !== 'PassedOut' : pickOnly === 'issued' ? !!s.transferCertificateId : s.studentStatus !== 'Active'))
+    && (!pickQ.trim() || `${s.studentName} ${s.admissionNo}`.toLowerCase().includes(pickQ.trim().toLowerCase())));
+  const [regOnly, setRegOnly] = useState('');   // mid | end | cancelled
+  const regRows = register.filter((r) => !regOnly || (regOnly === 'cancelled' ? r.isCancelled : !r.isCancelled && (regOnly === 'mid') === !!r.qualifiedForPromotion?.startsWith('Not applicable')));
+  const grid = useGrid(regRows, REGISTER_COLUMNS, { id: 'TC_REGISTER', title: 'TC Register' });
   const stats = useMemo(() => {
     const live = register.filter((r) => !r.isCancelled);
     const byClass = {};
@@ -308,38 +340,45 @@ export default function TransferCertificate({ rights }) {
 
       {tab === 'issue' && !view && (
         issuing || editing ? (
-          <IssueForm studentId={issuing} existing={editing} onDone={done} onCancel={() => { setIssuing(null); setEditing(null); setParams({}); }} />
+          <IssueForm studentId={issuing} existing={editing} letterhead={letterhead} onDone={done} onCancel={() => { setIssuing(null); setEditing(null); setParams({}); }} />
         ) : (
           <>
+            <div className="card tcf-head">
+              <span className="tcf-ico" aria-hidden="true">📄</span>
+              <div><b>Issue a Transfer Certificate</b><div className="muted small">Pick the class, then the student who is leaving. Everything on the TC is filled in from the student's records; you only check it.</div></div>
+              <ol className="tcf-steps"><li className="now">Pick student</li><li>Check details</li><li>Issue &amp; print</li></ol>
+            </div>
             <div className="page-head">
-              <select value={csa} onChange={(e) => setCsa(e.target.value)}>
-                <option value="">— Class-section —</option>
-                {(lookups['class-sections'] ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-              </select>
-              <span className="muted small">Pick the class, then the student leaving. The TC is filled in from the student's records.</span>
+              <label className="hostel-filter">Class-section
+                <select value={csa} onChange={(e) => { setCsa(e.target.value); setPickQ(''); setPickOnly(''); }}>
+                  <option value="">— Choose the class —</option>
+                  {(lookups['class-sections'] ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </label>
+              {csa && <input className="search" placeholder="Search name or admission no…" value={pickQ} onChange={(e) => setPickQ(e.target.value)} />}
             </div>
             {csa && (
-              <div className="card table-wrap">
-                <table>
-                  <thead><tr><th>Roll</th><th>Student</th><th>Status</th><th>TC</th><th className="right">Action</th></tr></thead>
-                  <tbody>
-                    {students.map((s) => (
-                      <tr key={s.studentId} className={s.studentStatus === 'Active' ? '' : 'row-muted'}>
-                        <td>{s.rollNo}</td>
-                        <td>{s.studentName}<div className="muted small">{s.admissionNo}</div></td>
-                        <td><TypeBadge name={s.studentStatus} /></td>
-                        <td>{s.tcNo ? <>{s.tcNo}<div className="muted small">{fmtDate(s.issueDate)}</div></> : '—'}</td>
-                        <td className="right">
-                          {s.transferCertificateId
-                            ? <button className="btn small" onClick={() => openTc(s.transferCertificateId)}>View TC</button>
-                            : s.studentStatus !== 'PassedOut' && <button className="btn small primary" onClick={() => setIssuing(s.studentId)}>Prepare TC</button>}
-                        </td>
-                      </tr>
-                    ))}
-                    {students.length === 0 && <tr><td colSpan={5} className="muted center">No students.</td></tr>}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div className="hw-tiles">
+                  {[['', 'Students', students.length, '#2457c5'], ['ready', 'Can get a TC', students.filter((s) => !s.transferCertificateId && s.studentStatus !== 'PassedOut').length, '#1f8a4c'],
+                    ['issued', 'TC already issued', students.filter((s) => s.transferCertificateId).length, '#7b4fc4'], ['left', 'Not active', students.filter((s) => s.studentStatus !== 'Active').length, '#64748b']].map(([k, l, n, c]) => (
+                    <button key={l} type="button" className={`hw-tile ${pickOnly === k ? 'on' : ''}`} style={{ '--c': c }} onClick={() => setPickOnly(pickOnly === k ? '' : k)} aria-pressed={pickOnly === k}><b>{n}</b><span>{l}</span></button>
+                  ))}
+                </div>
+                <div className="tcp-grid">
+                  {pickList.map((s) => (
+                    <article key={s.studentId} className={`card tcp-card ${s.transferCertificateId ? 'issued' : ''} ${s.studentStatus === 'Active' ? '' : 'inactive'}`}>
+                      <AuthImg url={photoUrl('student', s.studentId, s.photoPath)} alt="" className="grid-photo" fallback={<span className="grid-photo none">{s.studentName?.[0]}</span>} />
+                      <div className="tcp-who"><b>{s.studentName}</b><span className="muted small">{s.admissionNo}{s.rollNo != null ? ` · Roll ${s.rollNo}` : ''}</span>
+                        <span><TypeBadge name={s.studentStatus} />{s.tcNo && <span className="muted small"> {s.tcNo} · {fmtDate(s.issueDate)}</span>}</span></div>
+                      {s.transferCertificateId
+                        ? <button className="btn small" onClick={() => openTc(s.transferCertificateId)}>View TC</button>
+                        : s.studentStatus !== 'PassedOut' && rights.canAdd && <button className="btn small primary" onClick={() => setIssuing(s.studentId)}>Prepare TC</button>}
+                    </article>
+                  ))}
+                  {pickList.length === 0 && <div className="card muted center">{students.length ? 'No student matches.' : 'No students in this class.'}</div>}
+                </div>
+              </>
             )}
           </>
         )
@@ -351,16 +390,14 @@ export default function TransferCertificate({ rights }) {
             <label className="inline">From <DateInput value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
             <label className="inline">To <DateInput value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
           </div>
-          <div className="tc-stats no-print">
-            <div className="tc-stat"><b>{stats.total}</b><span>TCs issued</span></div>
-            <div className="tc-stat"><b>{stats.midYear}</b><span>left during the year</span></div>
-            <div className="tc-stat"><b>{stats.total - stats.midYear}</b><span>left at year end</span></div>
-            <div className="tc-stat"><b>{stats.cancelled}</b><span>cancelled</span></div>
-            <div className="tc-stat wide"><span>By class</span>
-              <div className="tc-byclass">{stats.byClass.length ? stats.byClass.map(([c, n]) => <span key={c}>{c}: <b>{n}</b></span>) : '—'}</div>
-            </div>
+          <div className="hw-tiles no-print">
+            {[['', 'TCs issued', stats.total, '#2457c5'], ['mid', 'Left during the year', stats.midYear, '#b7791f'], ['end', 'Left at year end', stats.total - stats.midYear, '#1f8a4c'], ['cancelled', 'Cancelled', stats.cancelled, '#c4372f']].map(([k, l, n, c]) => (
+              <button key={l} type="button" className={`hw-tile ${regOnly === k ? 'on' : ''}`} style={{ '--c': c }} onClick={() => setRegOnly(regOnly === k ? '' : k)} aria-pressed={regOnly === k}><b>{n}</b><span>{l}</span></button>
+            ))}
           </div>
-          <GridTable grid={grid} rowKey={(r) => r.transferCertificateId} rowClass={(r) => (r.isCancelled ? 'row-muted' : '')} loading={!loaded} total={register.length}
+          {stats.byClass.length > 0 && <div className="tc-byclass no-print"><span className="muted small">By class:</span> {stats.byClass.map(([c, n]) => <span key={c} className="chip">{c} <span className="chip-n">{n}</span></span>)}</div>}
+          {regOnly && <div className="tile-filter no-print">Showing: <b>{{ mid: 'Left during the year', end: 'Left at year end', cancelled: 'Cancelled' }[regOnly]}</b> ({regRows.length}) <button type="button" className="link-btn" onClick={() => setRegOnly('')}>Show all</button></div>}
+          <GridTable grid={grid} rowKey={(r) => r.transferCertificateId} rowClass={(r) => (r.isCancelled ? 'row-muted' : '')} loading={!loaded} total={regRows.length}
             empty="No TC issued in these dates." onRowClick={(r) => openTc(r.transferCertificateId)}
             actions={(r) => <button className="btn small" onClick={() => openTc(r.transferCertificateId)}>View / print</button>} actionsLabel="" />
           <p className="muted small no-print">Export the register with Excel / Word / PDF above the list. A student who left can come back with Rejoin in Student Discontinuation.</p>

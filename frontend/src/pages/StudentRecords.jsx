@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { Flash, warn } from '../components/alerts.jsx';
 import { focusFirstError, tidy, validate } from '../components/validation.js';
@@ -71,7 +72,8 @@ const tabOf = (field) => sections.findIndex(([, , fields]) => fields.some((f) =>
 export default function StudentRecords({ rights }) {
   const [rows, setRows] = useState([]);
   const [loaded, setLoaded] = useState(false);
-  const [q, setQ] = useState('');
+  const [searchParams] = useSearchParams();
+  const [q, setQ] = useState(() => searchParams.get('q') ?? '');   // ?q= from a dashboard link (e.g. a birthday card)
   const [csa, setCsa] = useState('');
   const [status, setStatus] = useState('Active');
   const [view, setView] = useState('cards');
@@ -97,14 +99,16 @@ export default function StudentRecords({ rights }) {
     rows.forEach((r) => m.set(r.studentStatus, (m.get(r.studentStatus) ?? 0) + 1));
     return [...m.entries()];
   }, [rows]);
-  const list = useMemo(() => rows.filter((r) => !status || r.studentStatus === status), [rows, status]);
+  const [only, setOnly] = useState('');   // tile filter: Male | Female | nophoto
+  const base = useMemo(() => rows.filter((r) => !status || r.studentStatus === status), [rows, status]);
+  const list = useMemo(() => base.filter((r) => !only || (only === 'nophoto' ? !r.photoPath : r.gender === only)), [base, only]);
   const grid = useGrid(list, STUDENT_COLUMNS, { id: 'STUDENT_RECORD', title: 'Student Records' });
   const stats = useMemo(() => ({
-    total: list.length,
-    boys: list.filter((r) => r.gender === 'Male').length,
-    girls: list.filter((r) => r.gender === 'Female').length,
-    noPhoto: list.filter((r) => !r.photoPath).length,
-  }), [list]);
+    total: base.length,
+    boys: base.filter((r) => r.gender === 'Male').length,
+    girls: base.filter((r) => r.gender === 'Female').length,
+    noPhoto: base.filter((r) => !r.photoPath).length,
+  }), [base]);
 
   async function open(row) {
     setError(''); setNotice(''); setFieldErrors({}); setTab(0); setDirty(false);
@@ -211,11 +215,12 @@ export default function StudentRecords({ rights }) {
       )}
 
       <div className="hw-tiles">
-        <div className="hw-tile static" style={{ '--c': '#2457c5' }}><b>{stats.total}</b><span>{status || 'All'} students</span></div>
-        <div className="hw-tile static" style={{ '--c': '#1d4ed8' }}><b>{stats.boys}</b><span>Boys</span></div>
-        <div className="hw-tile static" style={{ '--c': '#be185d' }}><b>{stats.girls}</b><span>Girls</span></div>
-        <div className="hw-tile static" style={{ '--c': '#b7791f' }}><b>{stats.noPhoto}</b><span>Without a photo</span></div>
+        <button type="button" className={`hw-tile ${!only ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => setOnly('')} aria-pressed={!only}><b>{stats.total}</b><span>{status || 'All'} students</span></button>
+        <button type="button" className={`hw-tile ${only === 'Male' ? 'on' : ''}`} style={{ '--c': '#1d4ed8' }} onClick={() => setOnly(only === 'Male' ? '' : 'Male')} aria-pressed={only === 'Male'}><b>{stats.boys}</b><span>Boys</span></button>
+        <button type="button" className={`hw-tile ${only === 'Female' ? 'on' : ''}`} style={{ '--c': '#be185d' }} onClick={() => setOnly(only === 'Female' ? '' : 'Female')} aria-pressed={only === 'Female'}><b>{stats.girls}</b><span>Girls</span></button>
+        <button type="button" className={`hw-tile ${only === 'nophoto' ? 'on' : ''}`} style={{ '--c': '#b7791f' }} onClick={() => setOnly(only === 'nophoto' ? '' : 'nophoto')} aria-pressed={only === 'nophoto'}><b>{stats.noPhoto}</b><span>Without a photo</span></button>
       </div>
+      {only && <div className="tile-filter">Showing: <b>{{ Male: 'Boys', Female: 'Girls', nophoto: 'Without a photo' }[only]}</b> ({list.length}) <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all</button></div>}
 
       <div className="hw-toolbar">
         <div className="hw-chips">

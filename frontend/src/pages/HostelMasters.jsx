@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { EditBtn, DeleteBtn } from '../components/ui.jsx';
 import { api, errorText } from '../api.js';
 import { Flash, confirm, saved } from '../components/alerts.jsx';
 import Drawer from '../components/Drawer.jsx';
@@ -39,8 +40,8 @@ export function HostelCards({ rows, loaded, rights, onEdit, onDelete, toolbar })
                 <div className="hm-warden">{h.wardenName ? <PersonChip name={h.wardenName} sub="Warden" tone={h.hostelType === 'Girls' ? 'f' : 'm'} /> : <span className="muted small">No warden set</span>}</div>
                 {h.facilities && <div className="fac-list">{facilityList(h.facilities).slice(0, 10).map((x) => <FacilityBadge key={x} name={x} />)}</div>}
                 <footer>
-                  {rights?.canEdit && <button type="button" className="btn small" onClick={() => onEdit(h)}>Edit</button>}
-                  {onDelete && <button type="button" className="btn small danger" onClick={() => onDelete(h)}>Delete</button>}
+                  {rights?.canEdit && <EditBtn onClick={() => onEdit(h)} />}
+                  {onDelete && <DeleteBtn onClick={() => onDelete(h)} />}
                 </footer>
               </div>
             </article>
@@ -67,8 +68,8 @@ export function ShiftCards({ rows, loaded, rights, onEdit, onDelete, toolbar }) 
               <div className="shift-time"><b>{hhmm(s.startTime)}</b><span>to</span><b>{hhmm(s.endTime)}</b>{s.overnight && <em>next day</em>}</div>
               <span className="muted small">{s.wardens} {s.wardens === 1 ? 'person' : 'people'} on this shift{!s.isActive && ' · Inactive'}</span>
               <footer>
-                {rights?.canEdit && <button type="button" className="btn small" onClick={() => onEdit(s)}>Edit</button>}
-                {onDelete && <button type="button" className="btn small danger" onClick={() => onDelete(s)}>Delete</button>}
+                {rights?.canEdit && <EditBtn onClick={() => onEdit(s)} />}
+                {onDelete && <DeleteBtn onClick={() => onDelete(s)} />}
               </footer>
             </div>
           </article>
@@ -217,8 +218,8 @@ export function RoomTypeCards({ rows, loaded, rights, onEdit, onDelete, toolbar 
               <ConfigIcon kind="bath" on={r.hasAttachedBathroom} />
             </div>
             <footer>
-              {rights?.canEdit && <button type="button" className="btn small" onClick={() => onEdit(r)}>Edit</button>}
-              {onDelete && <button type="button" className="btn small danger" onClick={() => onDelete(r)}>Delete</button>}
+              {rights?.canEdit && <EditBtn onClick={() => onEdit(r)} />}
+              {onDelete && <DeleteBtn onClick={() => onDelete(r)} />}
             </footer>
           </article>
         ))}

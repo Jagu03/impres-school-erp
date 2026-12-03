@@ -4,7 +4,9 @@ import { Flash, confirm, toast, warn } from '../components/alerts.jsx';
 import { useAuth } from '../auth.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import Drawer from '../components/Drawer.jsx';
+import BulkAttendance from '../components/BulkAttendance.jsx';
 import { fmtDate, isoDate } from '../format.js';
+import { QrSettings, ScanLog } from './StaffQr.jsx';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const CODE = { Present: 'P', 'Half Day': 'HD', Absent: 'AB', Leave: 'L', 'On Duty': 'OD' };
@@ -121,6 +123,14 @@ function DailyRegister({ canEdit }) {
   const [show, setShow] = useState('');
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(null);
+  const [ticked, setTicked] = useState(() => new Set());
+  const [showBulk, setShowBulk] = useState(false);
+  const [scans, setScans] = useState(new Map());       // staffId -> last accepted QR scan of the day
+  const tick = (ids, on) => setTicked((t) => { const n = new Set(t); ids.forEach((id) => (on ? n.add(id) : n.delete(id))); return n; });
+  useEffect(() => {
+    setTicked(new Set());
+    api.get('/staff-qr/scans', { params: { date } }).then((r) => { const m = new Map(); [...r.data].reverse().filter((x) => x.accepted).forEach((x) => m.set(x.staffId, x)); setScans(m); }).catch(() => setScans(new Map()));
+  }, [date]);
   const load = useCallback(() => {
     let live = true;
     setData(null);
@@ -170,6 +180,27 @@ function DailyRegister({ canEdit }) {
   }
   const holiday = data?.holidays?.[0];
   const sunday = new Date(`${date}T00:00:00`).getDay() === 0;
+  // bulk: the ticked staff get one status now (then Save), or the same status is saved for several days
+  const bulkApply = ({ status: st, remark, inTime, outTime }) => {
+    const works = ['Present', 'Half Day'].includes(st);
+    setEdit((x) => Object.fromEntries(Object.entries(x).map(([id, e]) => [id, ticked.has(Number(id)) ? { ...e, Status: st, CheckInTime: works ? inTime : '', CheckOutTime: works ? outTime : '', Remarks: remark || e.Remarks } : e])));
+    return `${ticked.size} staff marked ${st}. Press Save attendance to keep it.`;
+  };
+  const bulkRange = async ({ status: st, remark, inTime, outTime, dates }) => {
+    const done = [], skipped = [];
+    const works = ['Present', 'Half Day'].includes(st);
+    for (const d of dates) {
+      try {
+        const day = await api.get('/staff-attendance/day', { params: { date: d } });
+        if (day.data.holidays?.length) { skipped.push(`${fmtDate(d)} (holiday)`); continue; }
+        const ids = [...ticked].filter((id) => day.data.staff.some((s) => s.staffId === id));
+        await api.put('/staff-attendance/day', ids.map((id) => ({ StaffId: id, CheckInTime: works ? inTime || null : null, CheckOutTime: works ? outTime || null : null, Status: st, Remarks: remark || null })), { params: { date: d } });
+        done.push(d);
+      } catch (e) { skipped.push(`${fmtDate(d)} (${errorText(e)})`); }
+    }
+    if (dates.includes(date)) load();
+    return { done, skipped };
+  };
 
   return (
     <>
@@ -187,13 +218,21 @@ function DailyRegister({ canEdit }) {
       {data && <div className="hw-toolbar satt-filter"><div className="hw-chips">
         {[['', '👥 All', all.length], ['none', '⏳ Not marked', count('')], ['Present', '✅ Present', count('Present')], ['Absent', '❌ Absent', count('Absent')], ['Half Day', '🌗 Half day', count('Half Day')], ['Leave', '🏖️ Leave', count('Leave')], ['On Duty', '🚗 On duty', count('On Duty')], ['late', '⏰ Late', all.filter((s) => late(s.staffId)).length]]
           .map(([k, l, n]) => <button key={l} type="button" className={`chip ${show === k ? 'on' : ''}`} onClick={() => setShow(k)}>{l} <span className="chip-n">{n}</span></button>)}</div>
-        <div className="spacer" /><input className="search" placeholder="🔍 Search staff…" value={q} onChange={(e) => setQ(e.target.value)} /></div>}
+        <div className="spacer" /><input className="search" placeholder="🔍 Search staff…" value={q} onChange={(e) => setQ(e.target.value)} />
+        {canEdit && <button type="button" className={`btn ${showBulk ? 'primary' : ''}`} onClick={() => { setShowBulk(!showBulk); if (showBulk) setTicked(new Set()); }} aria-pressed={showBulk}>☑ Bulk attendance</button>}</div>}
+      {canEdit && showBulk && data && (
+        <BulkAttendance noun="staff member" ticked={ticked.size} total={all.length} times defaultIn={data.setting.startTime} skipSundaysDefault
+          statuses={[['Present', 'Present', 'P', 'ok'], ['Absent', 'Absent', 'A', 'bad'], ['Half Day', 'Half day', 'H', 'info'], ['Leave', 'Leave', 'L', 'warn'], ['On Duty', 'On duty', 'OD', 'info']]}
+          onTickAll={() => tick(list.map((s) => s.staffId), true)} onClear={() => setTicked(new Set())} onApply={bulkApply} onRange={bulkRange} />
+      )}
       <div className="satt-list">
         {list.map((s) => { const e = edit[s.staffId] ?? {}; const x = by.get(s.staffId); const off = !canEdit; const noTime = off || ['Absent', 'Leave'].includes(e.Status); const isOpen = open === s.staffId; return (
-          <article key={s.staffId} className={`satt-row ${isCh(s.staffId) ? 'dirty' : ''}`} style={{ '--sc': COLOR[e.Status ?? ''] }}>
+          <article key={s.staffId} className={`satt-row ${isCh(s.staffId) ? 'dirty' : ''} ${ticked.has(s.staffId) ? 'ticked' : ''}`} style={{ '--sc': COLOR[e.Status ?? ''] }}>
             <div className="satt-main">
+              {canEdit && showBulk && <input type="checkbox" className="bk-box" checked={ticked.has(s.staffId)} onChange={(v) => tick([s.staffId], v.target.checked)} aria-label={`Tick ${s.staffName}`} />}
               <span className={`se-av ${s.gender === 'Female' ? 'f' : ''}`}>{initials(s.staffName)}</span>
-              <div className="ad-who"><b>{s.staffName}</b><span className="muted small">{s.designation ?? s.staffType}{x?.source === 'Self' ? ' · checked in by self' : ''}{e.leave && e.Status === 'Leave' ? ` · ${e.Remarks}` : ''}</span></div>
+              <div className="ad-who"><b>{s.staffName}</b><span className="muted small">{s.designation ?? s.staffType}{scans.get(s.staffId) ? '' : x?.source === 'Self' ? ' · checked in by self' : ''}{e.leave && e.Status === 'Leave' ? ` · ${e.Remarks}` : ''}</span>
+                {scans.get(s.staffId) && <span className="satt-qr small" title={`Last QR scan ${String(scans.get(s.staffId).scanTime).slice(11, 16)}`}>📱 QR {scans.get(s.staffId).action === 'Out' ? 'check-out' : 'check-in'}{scans.get(s.staffId).distanceM != null ? ` · ${scans.get(s.staffId).distanceM} m from school` : ''}</span>}</div>
               <div className="satt-quick" role="group" aria-label={`Attendance of ${s.staffName}`}>{QUICK.map(([st, ic, l]) => <button key={st} type="button" disabled={off} aria-pressed={e.Status === st} className={e.Status === st ? 'on' : ''} style={{ '--sc': COLOR[st] }} onClick={() => status(s.staffId, st)}><span aria-hidden="true">{ic}</span>{l}</button>)}</div>
               <button type="button" className="satt-more small" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : s.staffId)}><span>🕘 {e.CheckInTime || '--:--'} – {e.CheckOutTime || '--:--'}</span>{x?.lateMinutes > 0 && <span className="tag warn">late {x.lateMinutes}m</span>}<span aria-hidden="true">{isOpen ? '▴' : '▾'}</span></button>
             </div>
@@ -320,6 +359,8 @@ export default function StaffAttendance({ rights }) {
           {(session.user.staffId || !rights.canEdit) && <button className={tab === 'me' ? 'on' : ''} onClick={() => setTab('me')}>🙋 My attendance</button>}
           {rights.canEdit && <button className={tab === 'day' ? 'on' : ''} onClick={() => setTab('day')}>📋 Mark attendance</button>}
           {rights.canEdit && <button className={tab === 'month' ? 'on' : ''} onClick={() => setTab('month')}>📊 Monthly report</button>}
+          {rights.canEdit && <button className={tab === 'scans' ? 'on' : ''} onClick={() => setTab('scans')}>🧾 QR scans</button>}
+          {rights.canEdit && <button className={tab === 'qr' ? 'on' : ''} onClick={() => setTab('qr')}>📱 QR settings</button>}
         </div>
         {rights.canEdit && <button type="button" className="btn" onClick={() => setSettings(true)}>⚙️ Timings</button>}
       </div>
@@ -327,6 +368,8 @@ export default function StaffAttendance({ rights }) {
       {tab === 'me' && <MyAttendance />}
       {tab === 'day' && rights.canEdit && <DailyRegister canEdit />}
       {tab === 'month' && rights.canEdit && <MonthlyReport />}
+      {tab === 'scans' && rights.canEdit && <ScanLog />}
+      {tab === 'qr' && rights.canEdit && <QrSettings />}
       {settings && <SettingsDrawer onClose={() => setSettings(false)} />}
     </div>
   );

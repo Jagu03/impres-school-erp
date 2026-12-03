@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorText } from '../api.js';
 import { Flash, confirm } from '../components/alerts.jsx';
 import { useLookups } from '../components/MasterPage.jsx';
-import { dayColour } from '../components/ui.jsx';
+import { DeleteBtn, dayColour } from '../components/ui.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import { fmtDate, fmtTime, isoDate } from '../format.js';
 
@@ -192,7 +192,7 @@ export default function AltTimetable({ rights }) {
                           setNotice(''); setError('');
                           setEdit({ ...r, sub: r.substituteStaffId ?? '', subj: r.substituteSubjectId ?? '', reason: r.reason ?? '' });
                         }}>{r.alternateTimetableId ? 'Change' : 'Assign substitute'}</button>
-                        {r.alternateTimetableId && <button type="button" className="btn small danger" onClick={() => remove(r)}>Remove</button>}
+                        {r.alternateTimetableId && <DeleteBtn label="Remove" onClick={() => remove(r)} />}
                       </div>
                     )}
                   </div>

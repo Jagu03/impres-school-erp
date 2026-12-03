@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DeleteBtn } from '../components/ui.jsx';
 import { api, errorText } from '../api.js';
 import { Flash, confirm, saved } from '../components/alerts.jsx';
 import { SchoolLogo, refreshSchoolProfile, useSchoolProfile } from '../components/schoolProfile.jsx';
@@ -113,7 +114,7 @@ export default function SchoolProfile({ rights }) {
               {canEdit && (
                 <div className="tw:flex tw:gap-2 tw:flex-wrap">
                   <button type="button" className="btn" onClick={() => fileRef.current?.click()}>{shownLogo ? 'Change logo' : 'Upload logo'}</button>
-                  {shownLogo && <button type="button" className="btn danger" onClick={removeLogo}>Remove</button>}
+                  {shownLogo && <DeleteBtn big showLabel label="Remove logo" onClick={removeLogo} />}
                   {logo !== undefined && <span className="tag">not saved yet</span>}
                 </div>
               )}

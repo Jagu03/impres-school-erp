@@ -3,7 +3,7 @@ import { api, errorText } from '../api.js';
 import { Flash, confirm, saved } from '../components/alerts.jsx';
 import Drawer from '../components/Drawer.jsx';
 import { DateInput } from '../components/inputs.jsx';
-import { GridTable, useGrid } from '../components/ui.jsx';
+import { GridTable, useGrid, EditBtn, DeleteBtn } from '../components/ui.jsx';
 import { fmtDate, fmtTime, isoDate } from '../format.js';
 import { HostelBanner, PersonChip, StudentAvatar } from '../components/HostelArt.jsx';
 import { DriverCoverStrip } from './TransportDriver.jsx';
@@ -69,6 +69,17 @@ function Seats({ used, total }) {
 export function TransportDashboard() {
   const [d, , error] = useLoad('/transport/dashboard');
   const [cost] = useLoad('/transport/cost/totals');
+  const [inc] = useLoad('/transport/incidents/counts');
+  const [att] = useLoad('/transport/attendants/cover');
+  const [rcq] = useLoad('/transport/route-requests/counts');
+  // who rides each bus run today: { assignmentId: 'Name (Morning), Sub for X (Evening)' }
+  const crewOf = (id) => {
+    const rows = (att?.crew ?? []).filter((c) => c.assignmentId === id);
+    if (!rows.length) return null;
+    const one = (c) => (c.onLeave ? (c.substituteName ? `${c.substituteName} (for ${c.attendantName})` : `${c.attendantName} on leave, no substitute`) : c.attendantName);
+    const names = [...new Set(rows.map(one))];
+    return names.length === 1 ? names[0] : rows.map((c) => `${one(c)} · ${c.session}`).join(' / ');
+  };
   const t = d?.totals ?? {};
   const go = useGo();
   // label, value, colour, icon, the screen it opens
@@ -99,6 +110,24 @@ export function TransportDashboard() {
           {cost.dueSoon > 0 && <DashLink to={go('TRANSPORT_EXPENSE')} className="status s-warn">{cost.dueSoon} due soon</DashLink>}
         </div>
       )}
+      {inc && (
+        <div className="card tp-month">
+          <b>🚨 Incidents</b>
+          <DashLink to={go('TRANSPORT_INCIDENT')} className="tp-month-item">Open <b>{n(inc.openCount ?? 0)}</b></DashLink>
+          <DashLink to={go('TRANSPORT_INCIDENT')} className="tp-month-item">Under review <b>{n(inc.reviewCount ?? 0)}</b></DashLink>
+          <DashLink to={go('TRANSPORT_INCIDENT')} className="tp-month-item">This month <b>{n(inc.thisMonth ?? 0)}</b></DashLink>
+          {inc.seriousOpen > 0 && <DashLink to={go('TRANSPORT_INCIDENT')} className="status s-bad">⚠ {inc.seriousOpen} serious, not closed</DashLink>}
+          {inc.fromDrivers > 0 && <DashLink to={go('TRANSPORT_INCIDENT')} className="status s-warn">📱 {inc.fromDrivers} from drivers to check</DashLink>}
+        </div>
+      )}
+      {rcq && (rcq.pending > 0 || rcq.scheduled > 0 || rcq.failed > 0) && (
+        <DashLink to={go('TRANSPORT_ROUTE_REQUEST')} title="Open Route / Stop Change Requests" className="card tp-month">
+          <b>🔁 Route / stop change requests</b>
+          {rcq.pending > 0 && <span className="status s-warn">{rcq.pending} waiting for a decision{rcq.fromParents ? ` (${rcq.fromParents} from parents)` : ''}</span>}
+          {rcq.scheduled > 0 && <span className="status s-info">{rcq.scheduled} approved, starting later</span>}
+          {rcq.failed > 0 && <span className="status s-bad">{rcq.failed} could not be applied</span>}
+        </DashLink>
+      )}
       <DriverCoverStrip />
       {d && t.dayScholarsWithout > 0 && <DashLink to={go('TRANSPORT_STUDENT')} className="card tp-note">🎒 <b>{t.dayScholarsWithout}</b> day scholar{t.dayScholarsWithout === 1 ? '' : 's'} not using school transport (they may come on their own). Assign them in Student Transport if needed.</DashLink>}
       <h3 className="hdash-h">Routes and vehicles</h3>
@@ -106,7 +135,8 @@ export function TransportDashboard() {
         {sched.map((a) => (
           <DashLink key={a.assignmentId} to={go('TRANSPORT_SCHEDULE')} title={`Open the route schedule (${a.routeCode})`} className="card tp-card" style={{ '--rc': routeColor(a.routeCode) }}>
             <header><RouteBadge code={a.routeCode} name={a.routeName} />{onRoad.includes(a) && <span className="tp-live">● On the road</span>}</header>
-            <div className="tp-veh"><BusArt type={a.vehicleType} color={TYPE_COLOR[a.vehicleType]} size={96} /><div><b>{a.vehicleName}</b><Plate no={a.registrationNo} /><PersonChip name={a.driverName} sub={a.driverContact} tone="m" /></div></div>
+            <div className="tp-veh"><BusArt type={a.vehicleType} color={TYPE_COLOR[a.vehicleType]} size={96} /><div><b>{a.vehicleName}</b><Plate no={a.registrationNo} /><PersonChip name={a.driverName} sub={a.driverContact} tone="m" />
+              {att && <span className={`tp-crew ${crewOf(a.assignmentId) ? '' : 'none'}`}>🧑‍🤝‍🧑 {crewOf(a.assignmentId) ?? 'No attendant'}</span>}</div></div>
             <div className="tp-runs">
               {a.morningDeparture && <span><Sun /> {t12(a.morningDeparture)} → {t12(a.morningArrival)}</span>}
               {a.eveningDeparture && <span><Moon /> {t12(a.eveningDeparture)} → {t12(a.eveningArrival)}</span>}
@@ -312,7 +342,7 @@ export function RouteSchedule() {
 
 /* ---------------------------------------------------------------------------------- master screen cards */
 const Foot = ({ r, rights, onEdit, onDelete }) => (
-  <footer className="tp-foot">{rights?.canEdit && <button type="button" className="btn small" onClick={() => onEdit(r)}>Edit</button>}{onDelete && <button type="button" className="btn small danger" onClick={() => onDelete(r)}>Delete</button>}</footer>
+  <footer className="tp-foot">{rights?.canEdit && <EditBtn onClick={() => onEdit(r)} />}{onDelete && <DeleteBtn onClick={() => onDelete(r)} />}</footer>
 );
 
 export function RouteCards({ rows, loaded, rights, onEdit, onDelete, toolbar }) {
@@ -337,7 +367,7 @@ export function StopList({ rows, loaded, rights, onEdit, onDelete, toolbar }) {
           <span className="tp-stop-no">{s.stopOrder}</span>
           <div className="tp-stop-body"><b>{s.stopName}</b>{s.landmark && <span className="muted small"> · {s.landmark}</span>}
             <div className="muted small">{s.morningTime ? `☀ Pickup ${t12(s.morningTime)}` : ''}{s.eveningTime ? `  ☾ Drop ${t12(s.eveningTime)}` : ''}{s.distanceKm != null ? ` · ${s.distanceKm} km` : ''} · {s.students} students{!s.isActive ? ' · inactive' : ''}</div></div>
-          <span className="tp-stop-act">{rights?.canEdit && <button type="button" className="link-btn" onClick={() => onEdit(s)}>Edit</button>}{onDelete && <button type="button" className="link-btn danger" onClick={() => onDelete(s)}>Delete</button>}</span>
+          <span className="tp-stop-act">{rights?.canEdit && <EditBtn onClick={() => onEdit(s)} />}{onDelete && <DeleteBtn onClick={() => onDelete(s)} />}</span>
         </li>))}</ol>
     </article>))}</div>{loaded && !rows.length && <div className="card muted center">No pickup points yet.</div>}</>);
 }
@@ -366,6 +396,30 @@ export function DriverCards({ rows, loaded, rights, onEdit, onDelete, toolbar })
       {d.address && <p className="muted small">🏠 {d.address}</p>}
       <Foot r={d} rights={rights} onEdit={onEdit} onDelete={onDelete} />
     </article>))}</div>{loaded && !rows.length && <div className="card muted center">No drivers match.</div>}</>);
+}
+
+/** Bus attendants (TRANSPORT_ATTENDANT): who they are, police verification, first aid, and the bus run they ride. */
+export function AttendantCards({ rows, loaded, rights, onEdit, onDelete, toolbar }) {
+  const tone = { Verified: 's-ok', 'Over 3 years old': 's-warn', 'Not verified': 's-bad' };
+  const aid = { Trained: 's-ok', Expired: 's-warn', 'Not trained': 's-info' };
+  const free = rows.filter((a) => a.isActive && !a.assignmentId).length;
+  const notVerified = rows.filter((a) => a.isActive && a.policeStatus !== 'Verified').length;
+  return (<>{toolbar}
+    {(free > 0 || notVerified > 0) && <div className="att-key small">{free > 0 && <span>🟡 <b>{free}</b> not on a bus run (spare, can be a substitute)</span>}{notVerified > 0 && <span>🔴 <b>{notVerified}</b> without a valid police verification</span>}</div>}
+    <div className="tp-grid">{rows.map((a) => (
+      <article key={a.attendantId} className={`card tp-card ${a.isActive ? '' : 'inactive'}`} style={{ '--rc': a.routeCode ? routeColor(a.routeCode) : '#0d9488' }}>
+        <header><PersonChip name={a.attendantName} sub={`${a.employeeId} · ${a.role}${a.gender ? ` · ${a.gender}` : ''}`} tone={a.gender === 'Female' ? 'f' : 'm'} /><span className={`status ${tone[a.policeStatus]}`}>{a.policeStatus === 'Verified' ? 'Police verified' : a.policeStatus}</span></header>
+        {a.assignmentId
+          ? <div className="tp-license">🚌 <b>{a.vehicleName}</b> <Plate no={a.registrationNo} /><div className="muted small"><RouteBadge code={a.routeCode} name={a.routeName} /> · {a.dutySession === 'Both' ? 'Morning & evening' : `${a.dutySession} only`}{a.driverName ? ` · with ${a.driverName}` : ''}</div></div>
+          : <div className="tp-license muted">Not on a bus run (spare)</div>}
+        <dl className="tp-dl">
+          <div><dt>Contact</dt><dd>{a.contactNumber ? `📞 ${a.contactNumber}` : '—'}</dd></div>
+          <div><dt>First aid</dt><dd><span className={`status ${aid[a.firstAidStatus]}`}>{a.firstAidStatus}</span>{a.firstAidValidTill ? <span className="muted small"> till {fmtDate(a.firstAidValidTill)}</span> : ''}</dd></div>
+          <div><dt>Police check</dt><dd>{a.policeVerifiedOn ? fmtDate(a.policeVerifiedOn) : '—'}{a.policeVerificationRef ? <span className="muted small"> · {a.policeVerificationRef}</span> : ''}</dd></div>
+        </dl>
+        {a.remarks && <p className="muted small">{a.remarks}</p>}
+        <Foot r={a} rights={rights} onEdit={onEdit} onDelete={onDelete} />
+      </article>))}</div>{loaded && !rows.length && <div className="card muted center">No bus attendants yet. Add one: pick the staff member and the bus run.</div>}</>);
 }
 
 export function AssignmentCards({ rows, loaded, rights, onEdit, onDelete, toolbar }) {

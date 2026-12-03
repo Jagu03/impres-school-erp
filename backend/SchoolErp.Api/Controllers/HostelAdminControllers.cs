@@ -50,6 +50,43 @@ public class HostelDeleteController(SchoolDb db, RightsService rights) : Control
 }
 
 /// <summary>
+/// Delete on the transport master screens (Routes, Pickup / Drop Points, Vehicles, Drivers, Bus Attendants, Vehicle
+/// Assignment). Same shape as the hostel delete, so the shared Delete panel works; only unused records can go
+/// (31_TransportDelete.sql), the rest are made inactive.
+/// </summary>
+[ApiController, Authorize, Route("api/transport-delete/{screen}")]
+public class TransportDeleteController(SchoolDb db, RightsService rights) : ControllerBase
+{
+    private static readonly HashSet<string> Screens = ["TRANSPORT_ROUTE", "TRANSPORT_STOP", "TRANSPORT_VEHICLE", "TRANSPORT_DRIVER", "TRANSPORT_ATTENDANT", "TRANSPORT_ASSIGNMENT"];
+
+    private async Task<IActionResult?> CheckAsync(string screen, RightType right)
+    {
+        if (!Screens.Contains(screen)) return NotFound(new { message = "Delete is not available on this screen." });
+        if (User.IsStudent() || !await rights.HasAsync(User, screen, right)) return RightsService.Forbidden(right);
+        return null;
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> Impact(string screen, int id)
+        => await CheckAsync(screen, RightType.Delete) ?? Ok(await db.FetchAsync("Transport.FetchDeleteImpact", new { Screen = screen, Id = id }));
+
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Delete(string screen, int id, [FromBody] HostelDeleteRequest req)
+    {
+        if (await CheckAsync(screen, RightType.Delete) is { } no) return no;
+        var r = await db.MergeAsync("Transport.MergeDelete", new DynamicParameters(new
+        {
+            Screen = screen, Id = id, Reason = req.Reason?.Trim() is { } s ? s[..Math.Min(s.Length, 300)] : null, CreatedUserId = User.UserId(), LoginId = User.LoginId(),
+        }));
+        return r.Ok ? Ok(new { message = r.Message }) : BadRequest(new { message = r.Message });
+    }
+
+    [HttpGet("log")]
+    public async Task<IActionResult> Log(string screen)
+        => await CheckAsync(screen, RightType.View) ?? Ok(await db.FetchAsync("SchoolAcad.FetchDeletedRecordLog", new { EntityType = screen }));
+}
+
+/// <summary>
 /// Warden Admin Accounts (HOSTEL_WARDEN_ADMIN, school Admin by default): logins with the "Warden Admin" role, which has full
 /// rights on every Hostel screen. Create a login for a staff member (password changed at first sign-in), turn an existing
 /// staff login into a Warden Admin, activate / deactivate, reset the password.

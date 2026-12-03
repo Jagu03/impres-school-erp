@@ -50,6 +50,12 @@ public static class ScreenCatalog
         new("PERIOD", "Period Master", Academic, true, "view"),
         new("TEACHER_SUBJECT", "Teacher-Subject Allotment", Academic, true, "view"),
         new("TIMETABLE", "Timetable Planner", Academic, true, "view", "view"),
+        // lock a class-section's timetable for a date range (no change or delete until it ends)
+        // Subject Mark List, Student Report Card, Class Mark Sheet: print, PDF, Excel
+        new("EXAM_REPORTS", "Exam Reports", Academic, true, "view"),
+        new("TIMETABLE_FINALIZE", "Timetable Finalization", Academic, true, "view"),
+        // special / extra / remedial classes and urgent arrangements, with notices to parents
+        new("SPECIAL_CLASS", "Special Classes", Academic, true, "view"),
         new("ALT_TIMETABLE", "Alternative Timetable", Academic, true, "view"),
         new("ATTENDANCE", "Student Attendance", Academic, true, "full"),
         new("LESSON_PLAN", "Lesson Plan / Notes of Lessons", Academic, true, "full"),
@@ -89,16 +95,25 @@ public static class ScreenCatalog
         new("ALUMNI", "Alumni Details", StudentMgmt, true, "view"),
         new("DOCUMENT_TYPE", "Document Type Master", StudentMgmt, true),
         new("MY_PROFILE", "My Profile", StudentMgmt, true, "none", "view"),
+        // the child's school bus, route and stops, and route / stop change requests (student login)
+        new("MY_TRANSPORT", "My Transport", StudentMgmt, true, "none", "full"),
+        // hostel notices for parents (absent at roll call, went out / came back, not back on time), student login
+        new("MY_ALERTS", "My Alerts", StudentMgmt, true, "none", "full"),
 
         new("STAFF", "Staff Details", StaffMgmt, true),
         new("STAFF_PROFILE", "Staff Profile", StaffMgmt, true, "view"),
         new("STAFF_ATTENDANCE", "Staff Attendance", StaffMgmt, true, "view"),
+        // QR attendance: the gate screen shows a changing code (give View to the gate tablet's login); staff scan it with their phone
+        new("STAFF_QR_GATE", "Attendance QR (Gate Screen)", StaffMgmt, true),
+        new("STAFF_QR_SCAN", "Scan Attendance QR", StaffMgmt, true, "view"),
         new("LEAVE", "Leave Request", StaffMgmt, true, "full"),
         new("LEAVE_APPROVAL", "Leave Approval", StaffMgmt, true),
         new("LEAVE_TYPE", "Leave Types", StaffMgmt, true),
         new("LETTER_TEMPLATE", "Joining Letter Templates", StaffMgmt, true),
 
         new("CERTIFICATE", "Certificates", StudentMgmt, true),
+        // school-made certificate formats (students or staff) with placeholders, layout and design; issue and register
+        new("CERT_DESIGNER", "Certificate Designer", StudentMgmt, true),
 
         // Hostel Management (phase 1). Admin by default; give the Hostel Admin / Warden roles rights in Screen Rights.
         new("HOSTEL_DASHBOARD", "Hostel Dashboard", HostelMgmt, true),
@@ -124,6 +139,8 @@ public static class ScreenCatalog
         new("HOSTEL_VISITOR", "Hostel Visitor Log", HostelMgmt, true),
         new("HOSTEL_MAINTENANCE", "Hostel Maintenance Requests", HostelMgmt, true, "none", "full"),
         new("HOSTEL_REPORTS", "Hostel Reports", HostelMgmt, true),
+        // the notices parents get in the student login, and which events send one
+        new("HOSTEL_PARENT_ALERT", "Parent Alerts", HostelMgmt, true),
 
         // Transport Management (phase 1). Admin by default; give a Transport role rights in Screen Rights.
         new("TRANSPORT_DASHBOARD", "Transport Dashboard", TransportMgmt, true),
@@ -139,14 +156,21 @@ public static class ScreenCatalog
         new("TRANSPORT_EXPENSE", "Vehicle Expenses & Maintenance", TransportMgmt, true),
         new("TRANSPORT_COST", "Vehicle Running Cost", TransportMgmt, true),
         // phase 3: driver attendance, leave (entered by the transport office), approval with the substitute driver
-        new("TRANSPORT_DRIVER_ATTENDANCE", "Driver Attendance", TransportMgmt, true),
-        new("TRANSPORT_DRIVER_LEAVE", "Driver Leave", TransportMgmt, true),
-        new("TRANSPORT_LEAVE_APPROVAL", "Driver Leave Approval", TransportMgmt, true),
+        // (bus attendants share these three screens: a Drivers / Attendants switch)
+        new("TRANSPORT_DRIVER_ATTENDANCE", "Driver & Attendant Attendance", TransportMgmt, true),
+        new("TRANSPORT_DRIVER_LEAVE", "Driver & Attendant Leave", TransportMgmt, true),
+        new("TRANSPORT_LEAVE_APPROVAL", "Driver & Attendant Leave Approval", TransportMgmt, true),
         // phase 4: GPS live tracking (OpenStreetMap) and its setup (device keys, pickup point locations, school location)
         new("TRANSPORT_LIVE_MAP", "Live Vehicle Tracking", TransportMgmt, true),
         new("TRANSPORT_GPS_SETUP", "GPS Setup", TransportMgmt, true),
         // GPS from the driver's phone: the "Driver" role (made with the first driver login, GPS Setup > Driver phones) sees only this screen
         new("TRANSPORT_MY_TRIP", "My Trip (Driver)", TransportMgmt, true),
+        // accident / incident register (drivers report from My Trip with its own right)
+        new("TRANSPORT_INCIDENT", "Accident & Incident Register", TransportMgmt, true),
+        // bus attendants / conductors (linked to Staff), with the bus run they ride
+        new("TRANSPORT_ATTENDANT", "Bus Attendants", TransportMgmt, true),
+        // route / stop change requests from parents (My Transport) or entered by the office
+        new("TRANSPORT_ROUTE_REQUEST", "Route / Stop Change Requests", TransportMgmt, true),
     ];
 
     /// <summary>The catalog as the JSON that HR.MergeScreenCatalog expects.</summary>

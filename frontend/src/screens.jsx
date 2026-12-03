@@ -29,6 +29,7 @@ import { TestScheduleBoard, RetestBoard, testScheduleCheck } from './pages/TestS
 import { ApplicationBoard } from './pages/ApplicationBoard.jsx';
 import { AllotmentBoard } from './pages/AllotmentBoard.jsx';
 import { AlumniBoard } from './pages/Alumni.jsx';
+import { EmailIcon, FacebookIcon, InstagramIcon, LinkedInIcon, PhoneIcon, WebIcon } from './components/brandIcons.jsx';
 import Suggestions from './pages/Suggestions.jsx';
 import RollNumbers from './pages/RollNumbers.jsx';
 import IdCards from './pages/IdCards.jsx';
@@ -41,11 +42,19 @@ import { BedAvailability, HostelAllocation, HostelDashboard, HostelStudents } fr
 import { DutyRoster, HostelStaffAttendance, WardenLeave, WardenLeaveApproval } from './pages/HostelStaff.jsx';
 import WardenAdmins, { HostelCards, RoomTypeCards, ShiftCards } from './pages/HostelMasters.jsx';
 import { HostelGate, HostelMaintenance, HostelReports, HostelStudentAttendance, HostelVisitors, StudentHostelLeave } from './pages/HostelOps.jsx';
-import { AssignmentCards, DriverCards, RouteCards, RouteSchedule, StopList, StudentTransport, TransportDashboard, VehicleCards } from './pages/Transport.jsx';
+import { AssignmentCards, AttendantCards, DriverCards, RouteCards, RouteSchedule, StopList, StudentTransport, TransportDashboard, VehicleCards } from './pages/Transport.jsx';
 import { FuelLog, VehicleCost, VehicleExpenses } from './pages/TransportCost.jsx';
 import { DriverAttendance, DriverLeave, DriverLeaveApproval } from './pages/TransportDriver.jsx';
 import { GpsSetup, LiveTracking } from './pages/TransportGps.jsx';
 import { MyTrip } from './pages/TransportPhone.jsx';
+import { IncidentRegister } from './pages/TransportIncident.jsx';
+import { MyTransport, RouteChangeRequests } from './pages/TransportRouteChange.jsx';
+import { MyAlerts, ParentAlerts } from './pages/HostelParentAlerts.jsx';
+import { QrGate, QrScan } from './pages/StaffQr.jsx';
+import SpecialClasses from './pages/SpecialClasses.jsx';
+import TimetableFinalize from './pages/TimetableFinalize.jsx';
+import CertificateDesigner from './pages/CertificateDesigner.jsx';
+import ExamReports from './pages/ExamReports.jsx';
 import OtpSecurity from './pages/OtpSecurity.jsx';
 import { ApiMonitor, IpControl } from './pages/ApiMonitor.jsx';
 import { ClassTeachers, MarkScheme, StaffPasswords, StaffRoles } from './pages/StaffAdmin.jsx';
@@ -62,7 +71,7 @@ const GENDERS = ['Male', 'Female', 'Other'];
 export const masterConfigs = {
   // ---- Transport Management (masters; dashboard, student transport and route schedule are in pages/Transport.jsx) ----
   TRANSPORT_ROUTE: {
-    title: 'Routes', singular: 'Route', key: 'routeId', renderList: RouteCards,
+    title: 'Routes', singular: 'Route', key: 'routeId', renderList: RouteCards, deleteName: (r) => `${r.routeName}${r.routeCode ? ` (${r.routeCode})` : ''}`,
     note: 'A route is the path a vehicle takes, e.g. R1 Gandhipuram. Add its pickup / drop points in Pickup / Drop Points, then give it a vehicle and driver in Vehicle Assignment. Untick Active to stop using it (only when no vehicle runs on it).',
     defaults: { isActive: true },
     fields: [
@@ -77,7 +86,7 @@ export const masterConfigs = {
     ],
   },
   TRANSPORT_STOP: {
-    title: 'Pickup / Drop Points', singular: 'Pickup / Drop Point', key: 'stopId', renderList: StopList,
+    title: 'Pickup / Drop Points', singular: 'Pickup / Drop Point', key: 'stopId', renderList: StopList, deleteName: (r) => `${r.stopName}${r.routeName ? ` - ${r.routeName}` : ''}`,
     note: 'Number the points in the order the vehicle reaches them in the morning. Morning time = pickup time; evening time = drop-off time.',
     defaults: { isActive: true },
     fields: [
@@ -93,7 +102,7 @@ export const masterConfigs = {
     ],
   },
   TRANSPORT_VEHICLE: {
-    title: 'Vehicles', singular: 'Vehicle', key: 'vehicleId', renderList: VehicleCards,
+    title: 'Vehicles', singular: 'Vehicle', key: 'vehicleId', renderList: VehicleCards, deleteName: (r) => `${r.vehicleName}${r.registrationNo ? ` (${r.registrationNo})` : ''}`,
     note: 'The registration number and chassis number must be unique. The GPS tracking ID is kept for live tracking later.',
     defaults: { isActive: true, vehicleType: 'Bus', seatingCapacity: 40 },
     fields: [
@@ -110,7 +119,7 @@ export const masterConfigs = {
     ],
   },
   TRANSPORT_DRIVER: {
-    title: 'Drivers', singular: 'Driver', key: 'driverId', renderList: DriverCards,
+    title: 'Drivers', singular: 'Driver', key: 'driverId', renderList: DriverCards, deleteName: (r) => r.driverName ?? 'this driver',
     note: 'Pick the driver from Staff Details (add them there first). Leave contact and address empty to use the staff record. A driver with an expired license cannot be given a vehicle.',
     defaults: { isActive: true, licenseType: 'Transport' },
     fields: [
@@ -126,8 +135,27 @@ export const masterConfigs = {
       { name: 'isActive', label: 'Active', type: 'checkbox' },
     ],
   },
+  TRANSPORT_ATTENDANT: {
+    title: 'Bus Attendants', singular: 'Attendant', key: 'attendantId', renderList: AttendantCards, deleteName: (r) => r.attendantName ?? 'this attendant',
+    note: 'Pick the attendant (conductor / helper) from Staff Details, then the bus run they ride and when. A bus run has one attendant per session. Record the police verification and first-aid training. Attendance and leave are on the Driver & Attendant screens (Attendants switch).',
+    defaults: { isActive: true, role: 'Attendant', dutySession: 'Both', firstAidTrained: false },
+    fields: [
+      { name: 'staffId', label: 'Staff member', type: 'select', lookup: 'staff', display: 'attendantName', required: true },
+      { name: 'role', label: 'Role', type: 'options', options: ['Attendant', 'Conductor', 'Helper'], required: true, kind: 'type' },
+      { name: 'assignmentId', label: 'Bus run (route · vehicle)', type: 'select', lookup: 'transport-runs', display: 'currentRoute' },
+      { name: 'dutySession', label: 'Rides in', type: 'options', options: ['Morning', 'Evening', 'Both'], kind: 'type' },
+      { name: 'policeVerifiedOn', label: 'Police verification date', type: 'date' },
+      { name: 'policeVerificationRef', label: 'Verification ref. no.', maxLength: 50, list: false },
+      { name: 'policeStatus', label: 'Police check', form: false },
+      { name: 'firstAidTrained', label: 'First-aid trained', type: 'checkbox' },
+      { name: 'firstAidValidTill', label: 'First-aid certificate valid till', type: 'date', list: false },
+      { name: 'contactNumber', label: 'Contact number', maxLength: 15 },
+      { name: 'remarks', label: 'Remarks', maxLength: 300, list: false },
+      { name: 'isActive', label: 'Active', type: 'checkbox' },
+    ],
+  },
   TRANSPORT_ASSIGNMENT: {
-    title: 'Vehicle Assignment', singular: 'Vehicle Assignment', key: 'assignmentId', renderList: AssignmentCards,
+    title: 'Vehicle Assignment', singular: 'Vehicle Assignment', key: 'assignmentId', renderList: AssignmentCards, deleteName: (r) => `${r.vehicleName ?? 'Vehicle'} on ${r.routeName ?? 'route'}`,
     note: 'Give a vehicle and a driver to a route. A vehicle or driver cannot run two routes in the same session. Fill the morning times, the evening times or both, as per the route type.',
     defaults: { isActive: true, routeType: 'Both' },
     fields: [
@@ -607,32 +635,39 @@ export const masterConfigs = {
     renderList: AlumniBoard,
     defaults: { isActive: true, isEmployed: false, passedOutYear: new Date().getFullYear() },
     fields: [
-      { name: 'studentId', label: 'Student (from records)', type: 'select', lookup: 'alumni-candidates', list: false, hint: 'Optional — leave empty for students from before the ERP' },
+      { name: 'studentId', label: 'Student (from records)', type: 'select', lookup: 'alumni-candidates', list: false, hint: 'Optional — leave empty for students from before the ERP',
+        section: { title: 'Who', icon: '🎓', color: '#2457c5' } },
       { name: 'studentName', label: 'Student name', maxLength: 200, hint: 'Filled from the record when a student is picked' },
       { name: 'rollNo', label: 'Roll number', type: 'number', min: 1, max: 999, list: false },
       { name: 'admissionNo', label: 'Admission number', maxLength: 30, list: false },
-      { name: 'lastClass', label: 'Last class', maxLength: 60 },
-      { name: 'passedOutYear', label: 'Year passed out', type: 'number', min: 1950, max: 2100, required: true },
-      { name: 'collegeName', label: 'College / university', maxLength: 200, wide: true },
-      { name: 'course', label: 'Course', maxLength: 150 },
+      { name: 'lastClass', label: 'Last class', maxLength: 60, placeholder: 'e.g. Class 12 - A' },
+      { name: 'passedOutYear', label: 'Year passed out', type: 'number', min: 1950, max: new Date().getFullYear() + 1, required: true },
+      { name: 'collegeName', label: 'College / university', maxLength: 200, wide: true, placeholder: 'e.g. PSG College of Technology',
+        section: { title: 'Higher studies', icon: '📚', color: '#7c3aed' } },
+      { name: 'course', label: 'Course', maxLength: 150, placeholder: 'e.g. B.E. Computer Science' },
       { name: 'higherEducation', label: 'Higher education details', type: 'textarea', maxLength: 500, wide: true, rows: 2, list: false },
-      { name: 'skills', label: 'Skills (comma separated)', maxLength: 500, wide: true, list: false },
-      { name: 'email', label: 'Email', maxLength: 150 },
-      { name: 'mobileNo', label: 'Mobile', maxLength: 20, list: false },
-      { name: 'linkedInUrl', label: 'LinkedIn', maxLength: 300, list: false },
-      { name: 'instagramUrl', label: 'Instagram', maxLength: 300, list: false },
-      { name: 'facebookUrl', label: 'Facebook', maxLength: 300, list: false },
-      { name: 'otherProfileUrl', label: 'Other profile / website', maxLength: 300, list: false },
+      { name: 'skills', label: 'Skills (comma separated)', maxLength: 500, wide: true, list: false, placeholder: 'e.g. Python, Public speaking, Design' },
       { name: 'achievements', label: 'Achievements', type: 'textarea', maxLength: 1000, wide: true, rows: 2, list: false },
-      { name: 'isEmployed', label: 'Currently employed', type: 'checkbox' },
-      { name: 'employer', label: 'Employer', maxLength: 200, hint: 'Required when employed' },
+      { name: 'employer', label: 'Employer', maxLength: 200, hint: 'Required when "Currently employed" is on',
+        section: { title: 'Work', icon: '💼', color: '#1f8a4c' } },
       { name: 'jobTitle', label: 'Job title', maxLength: 150, list: false },
-      { name: 'workLocation', label: 'Work location', maxLength: 150, list: false },
+      { name: 'workLocation', label: 'Work location', maxLength: 150, list: false, placeholder: 'e.g. Chennai' },
+      { name: 'email', label: 'Email', maxLength: 150, icon: <EmailIcon />, placeholder: 'name@example.com',
+        section: { title: 'Stay in touch', icon: '🤝', color: '#db2777' } },
+      { name: 'mobileNo', label: 'Mobile', maxLength: 20, list: false, icon: <PhoneIcon />, placeholder: '10-digit mobile' },
+      { name: 'linkedInUrl', label: 'LinkedIn', maxLength: 300, list: false, icon: <LinkedInIcon />, placeholder: 'linkedin.com/in/name',
+        pattern: '^(https?://)?[\\w-]+(\\.[\\w-]+)+(/\\S*)?$', patternMessage: 'LinkedIn: paste the profile link, e.g. linkedin.com/in/name.' },
+      { name: 'instagramUrl', label: 'Instagram', maxLength: 300, list: false, icon: <InstagramIcon />, placeholder: '@name or instagram.com/name',
+        pattern: '^(@[\\w.]{1,30}|(https?://)?[\\w-]+(\\.[\\w-]+)+(/\\S*)?)$', patternMessage: 'Instagram: write @name or paste the profile link.' },
+      { name: 'facebookUrl', label: 'Facebook', maxLength: 300, list: false, icon: <FacebookIcon />, placeholder: 'facebook.com/name',
+        pattern: '^(https?://)?[\\w-]+(\\.[\\w-]+)+(/\\S*)?$', patternMessage: 'Facebook: paste the profile link, e.g. facebook.com/name.' },
+      { name: 'otherProfileUrl', label: 'Other profile / website', maxLength: 300, list: false, icon: <WebIcon />, placeholder: 'https://…',
+        pattern: '^(https?://)?[\\w-]+(\\.[\\w-]+)+(/\\S*)?$', patternMessage: 'Website: enter a link such as https://example.com.' },
       { name: 'remarks', label: 'Remarks', maxLength: 500, wide: true, list: false },
+      { name: 'isEmployed', label: 'Currently employed', type: 'checkbox' },
       { name: 'isActive', label: 'Active', type: 'checkbox' },
     ],
-  },
-  LEAVE_TYPE: {
+  },  LEAVE_TYPE: {
     title: 'Leave Types', singular: 'Leave Type', key: 'leaveTypeId',
     note: 'Leave each staff member can take in an academic year. Days per year 0 = no limit (e.g. Loss of Pay). Unpaid leave is deducted from salary.',
     defaults: { isActive: true, isPaid: true, displayOrder: 1, daysPerYear: 12 },
@@ -728,6 +763,17 @@ export const screenComponents = {
   TRANSPORT_LIVE_MAP: LiveTracking,
   TRANSPORT_GPS_SETUP: GpsSetup,
   TRANSPORT_MY_TRIP: MyTrip,
+  TRANSPORT_INCIDENT: IncidentRegister,
+  TRANSPORT_ROUTE_REQUEST: RouteChangeRequests,
+  MY_TRANSPORT: MyTransport,
+  MY_ALERTS: MyAlerts,
+  STAFF_QR_GATE: QrGate,
+  STAFF_QR_SCAN: QrScan,
+  SPECIAL_CLASS: SpecialClasses,
+  TIMETABLE_FINALIZE: TimetableFinalize,
+  CERT_DESIGNER: CertificateDesigner,
+  EXAM_REPORTS: ExamReports,
+  HOSTEL_PARENT_ALERT: ParentAlerts,
   HOSTEL_DASHBOARD: HostelDashboard,
   HOSTEL_ALLOCATION: HostelAllocation,
   HOSTEL_STUDENTS: HostelStudents,

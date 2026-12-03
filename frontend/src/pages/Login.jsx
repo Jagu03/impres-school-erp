@@ -53,7 +53,9 @@ export default function Login() {
     });
   }, [location.state]);
 
-  if (session) return <Navigate to="/app" replace />;
+  // back to the page asked for before sign-in (only pages of this app)
+  const nextPage = typeof location.state?.next === 'string' && location.state.next.startsWith('/app/') ? location.state.next : '/app';
+  if (session) return <Navigate to={nextPage} replace />;
 
   const set = (k) => (e) => { setError(''); setForm({ ...form, [k]: k === 'schoolCode' ? e.target.value.toUpperCase().replace(/\s/g, '') : e.target.value }); };
   const errors = Object.fromEntries(FIELDS.map((k) => [k, rules[k](form[k])]));
@@ -81,7 +83,7 @@ export default function Login() {
       }
       localStorage.setItem(REMEMBER, remember ? '1' : '0');
       if (!remember) localStorage.removeItem('erp.lastSchoolCode');
-      nav('/app');
+      nav(nextPage);
     } catch (err) {
       const wrong = !step && err.response?.status === 401;
       setQuiet(wrong);

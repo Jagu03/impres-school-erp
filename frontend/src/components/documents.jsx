@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { DeleteBtn } from './ui.jsx';
 import { api, errorText } from '../api.js';
 import { confirm, toast } from './alerts.jsx';
 import { DateInput } from './inputs.jsx';
@@ -223,7 +224,7 @@ export function DocumentChecklist({ studentId, mine = false, canEdit = false, on
                     <button type="button" className="btn small" onClick={() => setEditing(d.documentTypeId)}>Replace / edit</button>
                     <button type="button" className={`btn small ${d.isVerified ? '' : 'primary'}`} disabled={busy === d.documentTypeId}
                       onClick={() => act(d, d.isVerified ? 'Unverify' : 'Verify')}>{d.isVerified ? 'Unverify' : 'Verify'}</button>
-                    <button type="button" className="btn small danger" disabled={busy === d.documentTypeId} onClick={() => act(d, 'Remove')}>Remove</button>
+                    <DeleteBtn label="Remove" disabled={busy === d.documentTypeId} onClick={() => act(d, 'Remove')} />
                   </> : <button type="button" className="btn small primary" onClick={() => setEditing(d.documentTypeId)}>Upload</button>)}
                 </div>
               )}
