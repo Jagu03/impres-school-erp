@@ -3060,7 +3060,8 @@ BEGIN
     DECLARE @Given INT = 0;
     IF @IsPublished = 1 AND @IsActive = 1
     BEGIN
-        DECLARE @IsElective BIT = (SELECT IsElective FROM SchoolAcad.SubjectMaster WHERE SubjectId = @SubjectId);
+        -- elective only where the class does not have the subject as a compulsory one (03: fnIsElectiveFor)
+        DECLARE @IsElective BIT = SchoolAcad.fnIsElectiveFor(@SubjectId, @ClassSectionAllotmentId);
 
         INSERT INTO SchoolAcad.HomeworkSubmission (HomeworkId, StudentId, SubmissionStatus, CreatedUserId, LoginId)
         SELECT @HomeworkId, E.StudentId, 'Pending', @CreatedUserId, @LoginId

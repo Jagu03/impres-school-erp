@@ -8,6 +8,29 @@ SET ANSI_NULLS ON;
 GO
 
 /*=========================================================================================================
+                                       fnIsElectiveFor
+  1 = in this class-section the subject is taken only by the students who chose it (Student Elective Subject
+  Mapping); 0 = the whole class takes it. A subject marked Elective in the Subject master is still compulsory in
+  a class that has it allotted directly (Class-Subject Allocation without an elective group), e.g. Tamil as the
+  first language in Class 1 while it is also one option of the "Second Language" group.
+  Used by: test-paper students (fnTestScheduleStudents), timetable student counts, homework, assignments,
+  transfer certificate subjects and previous-school marks.
+============================================================================================================*/
+CREATE OR ALTER FUNCTION [SchoolAcad].[fnIsElectiveFor] ( @SubjectId INT, @ClassSectionAllotmentId INT )
+RETURNS BIT
+AS
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM SchoolAcad.SubjectMaster WHERE SubjectId = @SubjectId AND IsElective = 1) RETURN 0;
+    IF EXISTS (SELECT 1 FROM SchoolAcad.ClassSubjectAllotment CS
+               INNER JOIN SchoolAcad.ClassSectionAllotment C ON C.ClassId = CS.ClassId AND C.AcadYearId = CS.AcadYearId
+               WHERE C.ClassSectionAllotmentId = @ClassSectionAllotmentId AND CS.SubjectId = @SubjectId
+                 AND CS.ElectiveGroupId IS NULL AND CS.IsActive = 1)
+        RETURN 0;
+    RETURN 1;
+END
+GO
+
+/*=========================================================================================================
                                        FetchAllAcadYear
 ============================================================================================================*/
 IF OBJECT_ID(N'[SchoolAcad].[FetchAllAcadYear]', N'P') IS NULL
@@ -808,7 +831,7 @@ BEGIN
         , CT.ElectiveGroupId                 -- set when the class splits for an elective in this period
         , EG.GroupName                        AS ElectiveGroupName
         -- students who attend this period: the whole class, or for an elective only those who chose the subject
-        , CASE WHEN CT.ElectiveGroupId IS NULL AND S.IsElective = 0
+        , CASE WHEN CT.ElectiveGroupId IS NULL AND SchoolAcad.fnIsElectiveFor(CT.SubjectId, CT.ClassSectionAllotmentId) = 0
                THEN (SELECT COUNT(1) FROM SchoolAcad.StudentClassEnrollment E
                      INNER JOIN SchoolAcad.StudAdmnInfo ST ON ST.StudentId = E.StudentId AND ST.StudentStatus = N'Active'
                      WHERE E.ClassSectionAllotmentId = CT.ClassSectionAllotmentId AND E.IsCurrent = 1)
@@ -1823,7 +1846,7 @@ RETURN
       -- a student who joined after the paper was written did not sit it (their marks come from the previous school)
       AND (ST.AdmissionDate <= TS.TestDate
            OR EXISTS (SELECT 1 FROM SchoolAcad.StudentMark M WHERE M.TestScheduleId = TS.TestScheduleId AND M.StudentId = E.StudentId))
-      AND (S.IsElective = 0
+      AND (SchoolAcad.fnIsElectiveFor(TS.SubjectId, TS.ClassSectionAllotmentId) = 0
            OR EXISTS (SELECT 1 FROM SchoolAcad.StudentElectiveSubjectMapping EM
                       WHERE EM.StudentId = E.StudentId AND EM.AcadYearId = CSA.AcadYearId AND EM.SubjectId = TS.SubjectId AND EM.IsActive = 1))
       AND (TS.IsRetest = 0
@@ -2133,7 +2156,7 @@ BEGIN
            OR (A.IsActive = 1 AND A.IsPublished = 1
                AND EXISTS (SELECT 1 FROM SchoolAcad.StudentClassEnrollment E
                            WHERE E.StudentId = @ViewerStudentId AND E.ClassSectionAllotmentId = A.ClassSectionAllotmentId AND E.IsCurrent = 1)
-               AND (S.IsElective = 0
+               AND (SchoolAcad.fnIsElectiveFor(A.SubjectId, A.ClassSectionAllotmentId) = 0
                     OR EXISTS (SELECT 1 FROM SchoolAcad.StudentElectiveSubjectMapping EM
                                WHERE EM.StudentId = @ViewerStudentId AND EM.AcadYearId = CSA.AcadYearId AND EM.SubjectId = A.SubjectId AND EM.IsActive = 1))))
     ORDER BY A.DueDate DESC, A.AssignmentId DESC;
@@ -2804,7 +2827,7 @@ BEGIN
                  FROM SchoolAcad.TeacherSubjectAllotment TSA
                  INNER JOIN SchoolAcad.SubjectMaster SB ON SB.SubjectId = TSA.SubjectId
                  WHERE TSA.ClassSectionAllotmentId = @Csa AND TSA.IsActive = 1
-                   AND (SB.IsElective = 0 OR EXISTS (SELECT 1 FROM SchoolAcad.StudentElectiveSubjectMapping EM
+                   AND (SchoolAcad.fnIsElectiveFor(SB.SubjectId, @Csa) = 0 OR EXISTS (SELECT 1 FROM SchoolAcad.StudentElectiveSubjectMapping EM
                                                      WHERE EM.StudentId = @StudentId AND EM.AcadYearId = @AcadYearId
                                                        AND EM.SubjectId = SB.SubjectId AND EM.IsActive = 1))) X) AS SubjectsStudied
         -- attendance this year till leaving (+ the previous school's days for a mid-year joiner)
@@ -3035,7 +3058,7 @@ BEGIN
     INNER JOIN SchoolAcad.SubjectMaster SB ON SB.SubjectId = TS.SubjectId
     LEFT  JOIN SchoolAcad.StudentPreviousMark PM ON PM.StudentId = @StudentId AND PM.TestId = TS.TestId AND PM.SubjectId = TS.SubjectId AND PM.IsActive = 1
     WHERE TS.ClassSectionAllotmentId = @Csa AND TS.IsRetest = 0 AND TS.IsActive = 1 AND TS.TestDate < @AdmissionDate
-      AND (SB.IsElective = 0 OR EXISTS (SELECT 1 FROM SchoolAcad.StudentElectiveSubjectMapping EM
+      AND (SchoolAcad.fnIsElectiveFor(SB.SubjectId, @Csa) = 0 OR EXISTS (SELECT 1 FROM SchoolAcad.StudentElectiveSubjectMapping EM
                                         WHERE EM.StudentId = @StudentId AND EM.AcadYearId = @AcadYearId AND EM.SubjectId = SB.SubjectId AND EM.IsActive = 1))
     ORDER BY T.StartDate, T.TestId, SB.DisplayOrder, SB.SubjectName;
     SET NOCOUNT OFF;
