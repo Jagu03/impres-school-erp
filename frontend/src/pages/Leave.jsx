@@ -3,10 +3,13 @@ import { api, errorText } from '../api.js';
 import { Flash, ask, confirm, toast, warn } from '../components/alerts.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import Drawer from '../components/Drawer.jsx';
+import { LeaveRequestArt } from '../components/StudentArt.jsx';
+import { screenArt } from '../components/HostelArt.jsx';
 import { fmtDate, fmtDateTime, isoDate } from '../format.js';
 
 const STATUS_COLOR = { Pending: '#b7791f', Approved: '#1f8a4c', Rejected: '#c4372f', Cancelled: '#64748b' };
-const TYPE_COLOR = { CL: '#2457c5', ML: '#be185d', PL: '#1f8a4c', LOP: '#c2410c' };
+const STATUS_ICON = { '': '📋', Pending: '⏳', Approved: '✅', Rejected: '❌', Cancelled: '🚫' };
+const TYPE_COLOR ={ CL: '#2457c5', ML: '#be185d', PL: '#1f8a4c', LOP: '#c2410c' };
 const SESSIONS = [['Full', 'Full day'], ['FN', 'Forenoon only (½)'], ['AN', 'Afternoon only (½)']];
 const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const num = (v) => Number(v ?? 0);
@@ -112,12 +115,20 @@ export function LeaveRequest({ rights }) {
   const reqs = (data?.requests ?? []).filter((r) => !filter || r.status === filter);
   return (
     <div className="lv">
-      <div className="page-head">
-        <h2>Leave Request</h2>
-        <div className="spacer" />
-        {rights.canAdd && data && <button className="btn primary" onClick={() => setForm({ leaveTypeId: data.types[0]?.leaveTypeId ?? '', fromDate: isoDate(), toDate: isoDate(), daySession: 'Full', reason: '' })}>+ Apply for leave</button>}
-      </div>
-      <p className="muted small">Your leave balance for this academic year. Requests go to the Principal / Administrator for approval. Sundays and school holidays are not counted.</p>
+      <section className="sa-hero request">
+        <div className="sa-hero-text">
+          <span className="sa-kicker">{screenArt('LEAVE', 20)} Leave Request</span>
+          <h2>Leave Request</h2>
+          <p>Your leave balance for this academic year. Requests go to the Principal / Administrator for approval. Sundays and school holidays are not counted.</p>
+          <ol className="sa-steps">
+            <li><i aria-hidden="true">🗂️</i>Pick the leave type</li>
+            <li><i aria-hidden="true">📅</i>Choose the dates, write the reason</li>
+            <li><i aria-hidden="true">🏫</i>Principal approves; balance updates</li>
+          </ol>
+          {rights.canAdd && data && <button className="btn primary" onClick={() => setForm({ leaveTypeId: data.types[0]?.leaveTypeId ?? '', fromDate: isoDate(), toDate: isoDate(), daySession: 'Full', reason: '' })}>+ Apply for leave</button>}
+        </div>
+        <LeaveRequestArt />
+      </section>
       <Flash error={error} />
       {data && <BalanceTiles balance={data.balance} />}
 
@@ -125,11 +136,11 @@ export function LeaveRequest({ rights }) {
         <div className="lv-head">
           <h3>My requests</h3>
           <div className="spacer" />
-          <div className="segmented">{['', 'Pending', 'Approved', 'Rejected', 'Cancelled'].map((s) => <button key={s || 'all'} className={filter === s ? 'on' : ''} onClick={() => setFilter(s)}>{s || 'All'} ({(data.requests ?? []).filter((r) => !s || r.status === s).length})</button>)}</div>
+          <div className="segmented">{['', 'Pending', 'Approved', 'Rejected', 'Cancelled'].map((s) => <button key={s || 'all'} className={filter === s ? 'on' : ''} onClick={() => setFilter(s)}>{STATUS_ICON[s]} {s || 'All'} ({(data.requests ?? []).filter((r) => !s || r.status === s).length})</button>)}</div>
         </div>
         <div className="lv-list">
           {reqs.map((r) => <RequestRow key={r.leaveRequestId} r={r} actions={r.status === 'Pending' && <button type="button" className="btn small danger" onClick={() => cancel(r)}>Cancel</button>} />)}
-          {reqs.length === 0 && <div className="card mp-empty"><div className="mp-empty-ico">🗓️</div><b>No leave requests</b><span className="muted small">Press “Apply for leave” to send one.</span></div>}
+          {reqs.length === 0 && <div className="card mp-empty sa-empty"><LeaveRequestArt size={120} /><b>No leave requests</b><span className="muted small">Press “Apply for leave” to send one.</span></div>}
         </div>
       </>}
 

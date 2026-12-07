@@ -3,12 +3,15 @@ import { api, errorText } from '../api.js';
 import { Flash, ask, confirm, toast, warn } from '../components/alerts.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import Drawer from '../components/Drawer.jsx';
+import { StudentLeaveArt } from '../components/StudentArt.jsx';
+import { screenArt } from '../components/HostelArt.jsx';
 import { fmtDate, fmtDateTime, isoDate } from '../format.js';
 
 const COLOR = { Pending: '#b7791f', Approved: '#1f8a4c', Rejected: '#c4372f', Cancelled: '#64748b' };
-const CATS = [['Medical', '🩺', 'Medical'], ['Family', '🏠', 'Family'], ['Other', '📝', 'Other']];
+const CATS = [['Medical', '🩺', 'Medical', 'Fever, illness, hospital visit'], ['Family', '🏠', 'Family', 'Function, travel, family need'], ['Other', '📝', 'Other', 'Any other reason']];
 const ICON = Object.fromEntries(CATS.map(([k, i]) => [k, i]));
 const STATUSES = ['Pending', 'Approved', 'Rejected', 'Cancelled'];
+const STATUS_ICON = { Pending: '⏳', Approved: '✅', Rejected: '❌', Cancelled: '🚫' };
 const MAX = 5 * 1024 * 1024;
 const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const docsOf = (r) => { try { return JSON.parse(r.documentsJson ?? '[]'); } catch { return []; } };
@@ -32,7 +35,7 @@ function Request({ r, staff, children }) {
       <div className="lv-req-main">
         <div className="lv-req-top">
           {staff && <><b>{r.studentName}</b><span className="muted small">{r.classSectionName}{r.rollNo != null ? ` · Roll ${r.rollNo}` : ''}</span></>}
-          <span aria-hidden="true">{ICON[r.leaveCategory]}</span><b>{range(r)}</b>
+          <span className="sa-cat" aria-hidden="true">{ICON[r.leaveCategory]}</span><b>{range(r)}</b>
           <span className="muted small">{r.leaveCategory}{r.daySession !== 'Full' ? ` · ${r.daySession === 'FN' ? 'Forenoon' : 'Afternoon'}` : ''}</span>
           <div className="spacer" /><span className="ac-status" style={{ '--sc': COLOR[r.status] }}>{r.status}</span>
         </div>
@@ -100,9 +103,20 @@ export default function StudentLeave({ rights }) {
 
   return (
     <div className="lv">
-      <div className="page-head"><h2>Student Leave</h2><div className="spacer" />
-        {data?.mode === 'student' && rights.canAdd && data.teacher?.classTeacherName && <button className="btn primary" onClick={() => setForm({ category: 'Medical', fromDate: isoDate(), toDate: isoDate(), daySession: 'Full', reason: '', files: [] })}>+ Apply for leave</button>}
-      </div>
+      <section className="sa-hero leave">
+        <div className="sa-hero-text">
+          <span className="sa-kicker">{screenArt('STUDENT_LEAVE', 20)} Student Leave</span>
+          <h2>Student Leave</h2>
+          <p>{staff ? 'Leave requests from students, with their medical certificates and letters.' : 'Not well, or a family function? Ask your class teacher for leave here and follow the reply.'}</p>
+          <ol className="sa-steps">
+            <li><i aria-hidden="true">✍️</i>Apply with the dates and reason</li>
+            <li><i aria-hidden="true">👩‍🏫</i>Class teacher checks</li>
+            <li><i aria-hidden="true">✅</i>Approved or rejected here</li>
+          </ol>
+          {data?.mode === 'student' && rights.canAdd && data.teacher?.classTeacherName && <button className="btn primary" onClick={() => setForm({ category: 'Medical', fromDate: isoDate(), toDate: isoDate(), daySession: 'Full', reason: '', files: [] })}>+ Apply for leave</button>}
+        </div>
+        <StudentLeaveArt />
+      </section>
       <Flash error={error} />
       {!data && !error && <div className="muted">Loading…</div>}
       {data?.mode === 'student' && (data.teacher?.classTeacherName
@@ -110,8 +124,8 @@ export default function StudentLeave({ rights }) {
         : <div className="alert info">{data.teacher?.classSectionName ?? 'Your class'} has no class teacher yet, so leave cannot be applied for here. Please contact the school office.</div>)}
       {staff && <p className="muted small">{data.readOnly ? 'All classes, view only: only the class teacher approves or rejects.' : 'Requests of the students you are class teacher of. Subject teachers do not see or decide them.'}</p>}
       {data && <div className="hw-tiles">
-        <button type="button" className={`hw-tile ${!status ? 'on' : ''}`} style={{ '--c': '#0f172a' }} onClick={() => setStatus('')}><b>{rows.length}</b><span>All requests</span></button>
-        {STATUSES.map((s) => <button key={s} type="button" className={`hw-tile ${status === s ? 'on' : ''}`} style={{ '--c': COLOR[s] }} onClick={() => setStatus(s)}><b>{rows.filter((r) => r.status === s).length}</b><span>{s}</span></button>)}
+        <button type="button" className={`hw-tile ${!status ? 'on' : ''}`} style={{ '--c': '#0f172a' }} onClick={() => setStatus('')}><b>{rows.length}</b><span>📋 All requests</span></button>
+        {STATUSES.map((s) => <button key={s} type="button" className={`hw-tile ${status === s ? 'on' : ''}`} style={{ '--c': COLOR[s] }} onClick={() => setStatus(s)}><b>{rows.filter((r) => r.status === s).length}</b><span>{STATUS_ICON[s]} {s}</span></button>)}
       </div>}
       <div className="lv-list">
         {list.map((r) => (
@@ -122,13 +136,13 @@ export default function StudentLeave({ rights }) {
                 <button type="button" className="btn small primary" onClick={() => decide(r, 'Approve')}>Approve</button></>)}
           </Request>
         ))}
-        {data && list.length === 0 && <div className="card mp-empty"><div className="mp-empty-ico">🗓️</div><b>No leave requests here</b></div>}
+        {data && list.length === 0 && <div className="card mp-empty sa-empty"><StudentLeaveArt size={120} /><b>No leave requests here</b>{data.mode === 'student' && <span className="muted small">Press “+ Apply for leave” when you need a day off.</span>}</div>}
       </div>
 
       {form && (
         <Drawer kicker="Student Leave" title="Apply for leave" onClose={() => setForm(null)} onSubmit={apply}
           footer={<><div className="spacer" /><button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? 'Sending…' : 'Send to class teacher'}</button></>}>
-          <div className="lv-pick">{CATS.map(([k, i, l]) => <button key={k} type="button" className={`lv-pick-btn ${form.category === k ? 'on' : ''}`} onClick={() => setForm({ ...form, category: k })}><span aria-hidden="true">{i}</span><b>{l}</b></button>)}</div>
+          <div className="lv-pick">{CATS.map(([k, i, l, hint]) => <button key={k} type="button" className={`lv-pick-btn sa-pick ${form.category === k ? 'on' : ''}`} onClick={() => setForm({ ...form, category: k })}><span className="sa-pick-ico" aria-hidden="true">{i}</span><b>{l}</b><small className="muted">{hint}</small></button>)}</div>
           <div className="form-grid drawer-grid">
             <label className="wide">Day<select value={form.daySession} onChange={(e) => setForm({ ...form, daySession: e.target.value })}><option value="Full">Full day(s)</option><option value="FN">Forenoon only</option><option value="AN">Afternoon only</option></select></label>
             <label>From <span className="req">*</span><DateInput value={form.fromDate} onChange={(e) => setForm({ ...form, fromDate: e.target.value, toDate: form.toDate < e.target.value ? e.target.value : form.toDate })} /></label>

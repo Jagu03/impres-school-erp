@@ -16,6 +16,8 @@ var config = builder.Configuration;
 builder.Configuration.AddJsonFile("appsettings.Email.local.json", optional: true, reloadOnChange: true);
 // Claude API key for Ask AI on a development PC, kept out of the shared settings: appsettings.Assistant.local.json
 builder.Configuration.AddJsonFile("appsettings.Assistant.local.json", optional: true, reloadOnChange: true);
+// payment gateway keys for online fee payment (Razorpay), kept out of the shared settings: appsettings.Payments.local.json
+builder.Configuration.AddJsonFile("appsettings.Payments.local.json", optional: true, reloadOnChange: true);
 builder.Configuration.AddEnvironmentVariables();
 if (amcCli) return await AmcCli.RunAsync(args, config);
 // on the server itself: lost phone and no recovery code ("SchoolErp.Api.exe otp-reset SCH00001 admin")
@@ -64,6 +66,7 @@ builder.Services.AddSingleton<PasswordResetService>();
 builder.Services.AddSingleton<SchoolErp.Api.Services.Assistant.AssistantService>();   // Ask AI
 builder.Services.AddSingleton<PhotoStore>();
 builder.Services.AddSingleton<AmcService>();
+builder.Services.AddSingleton<PaymentGateway>();          // online fee payment (My Fees)
 builder.Services.AddScoped(sp =>
 {
     var tenant = sp.GetRequiredService<TenantContext>();

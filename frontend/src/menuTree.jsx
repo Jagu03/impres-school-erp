@@ -18,7 +18,7 @@ export const MENU_TREE = {
     { name: 'Timetable', icon: 'clock', screens: ['PERIOD', 'TEACHER_SUBJECT', 'TIMETABLE', 'TIMETABLE_FINALIZE', 'ALT_TIMETABLE', 'SPECIAL_CLASS'] },
     { name: 'Attendance', icon: 'check', screens: ['ATTENDANCE'] },
     { name: 'Teaching', icon: 'pen', screens: ['LESSON_PLAN', 'HOMEWORK', 'HOMEWORK_SUBMISSION', 'ASSIGNMENT'] },
-    { name: 'Examinations', icon: 'exam', screens: ['GRADE', 'MARK_SCHEME', 'TEST', 'TEST_SCHEDULE', 'RETEST_SCHEDULE', 'MARK_ENTRY', 'MARK_VERIFY', 'GRADE_CARD', 'EXAM_REPORTS'] },
+    { name: 'Examinations', icon: 'exam', screens: ['GRADE', 'MARK_SCHEME', 'TEST', 'TEST_SCHEDULE', 'RETEST_SCHEDULE', 'MARK_ENTRY', 'MARK_VERIFY', 'GRADE_CARD', 'EXAM_REPORTS', 'EXAM_ROOM_LAYOUT', 'EXAM_SEATING', 'EXAM_SEATING_REPORTS'] },
     { name: 'Communication', icon: 'mega', screens: ['CIRCULAR', 'ANNOUNCEMENT'] },
     { name: 'Calendar & Events', icon: 'cal', screens: ['CALENDAR', 'EVENT'] },
   ],
@@ -26,8 +26,10 @@ export const MENU_TREE = {
     { screens: ['MY_PROFILE'] },
     { screens: ['MY_TRANSPORT'] },
     { screens: ['MY_ALERTS'] },
+    { screens: ['MY_FEES'] },
+    { screens: ['MY_EXAM_SEAT'] },
     { screens: ['STUDENT_LEAVE'] },
-    { name: 'Admissions', icon: 'door', screens: ['STUDENT_APPLICATION', 'STUDENT_ADMISSION', 'PREVIOUS_SCHOOL'] },
+    { name: 'Admissions', icon: 'door', screens: ['STUDENT_APPLICATION', 'STUDENT_ADMISSION', 'STUDENT_ADMISSION_BULK', 'STUDENT_QUICK_ADMISSION', 'STUDENT_ADMISSION_CHECKLIST', 'PREVIOUS_SCHOOL'] },
     { name: 'Student Records', icon: 'students', screens: ['STUDENT_RECORD', 'ROLL_NUMBER', 'STUDENT_DOCUMENT', 'DOCUMENT_TYPE', 'ID_CARD', 'CERTIFICATE', 'CERT_DESIGNER'] },
     { name: 'Student Movement', icon: 'move', screens: ['CLASS_PROMOTION', 'CLASS_DEMOTION', 'STUDENT_DISCONTINUE', 'TRANSFER_CERTIFICATE', 'ALUMNI'] },
   ],
@@ -54,6 +56,14 @@ export const MENU_TREE = {
     { name: 'Driver & Attendant Duty', icon: 'wheel', screens: ['TRANSPORT_DRIVER_ATTENDANCE', 'TRANSPORT_DRIVER_LEAVE', 'TRANSPORT_LEAVE_APPROVAL'] },
     { screens: ['TRANSPORT_INCIDENT'] },
   ],
+  'Fees & Billing': [
+    { screens: ['FEE_DASHBOARD'] },
+    { screens: ['FEE_COLLECTION'] },
+    { name: 'Fee Counter', icon: 'cash', screens: ['FEE_SESSION', 'FEE_RECEIPTS', 'FEE_ADVANCE_REFUND', 'FEE_CHEQUE_BOUNCE', 'FEE_ONLINE_PAYMENTS'] },
+    { name: 'Fee Setup', icon: 'setup', screens: ['FEE_YEAR', 'FEE_HEAD', 'FEE_STRUCTURE', 'FEE_COUNTER', 'FEE_DEMAND', 'FEE_SERVICE_RATES', 'FEE_CARRY_FORWARD'] },
+    { name: 'Fines & Concessions', icon: 'school', screens: ['FEE_FINE', 'FEE_SCHOLARSHIP', 'FEE_SCHOLARSHIP_APPROVE'] },
+    { name: 'Fee Reports', icon: 'exam', screens: ['FEE_REPORTS', 'FEE_OUTSTANDING', 'FEE_DUE_REPORTS', 'FEE_SERVICE_STATUS'] },
+  ],
 };
 
 /**
@@ -63,13 +73,13 @@ export const MENU_TREE = {
 export const MODULE_GROUPS = {
   Operations: { icon: '🧭', modules: ['Hostel Management', 'Transport Management'] },
 };
-export const MODULE_EMOJI = { 'Hostel Management': '🏨', 'Transport Management': '🚌' };
+export const MODULE_EMOJI = { 'Hostel Management': '🏨', 'Transport Management': '🚌', 'Fees & Billing': '💰' };
 /** The section a module is shown in, or null when it has its own section. */
 export const groupOf = (module) => Object.entries(MODULE_GROUPS).find(([, g]) => g.modules.includes(module))?.[0] ?? null;
 
 /** Icon used when a screen shows on its own (not inside an open folder). */
 export const SCREEN_ICON = {
-  DASHBOARD: 'home', USERS: 'shield', ATTENDANCE: 'check', STUDENT_RECORD: 'students', STAFF: 'staff', SCHOOL_PROFILE: 'school', MY_PROFILE: 'staff', STUDENT_LEAVE: 'cal', SUGGESTION: 'mega',
+  DASHBOARD: 'home', FEE_DASHBOARD: 'home', FEE_COLLECTION: 'cash', USERS: 'shield', ATTENDANCE: 'check', STUDENT_RECORD: 'students', STAFF: 'staff', SCHOOL_PROFILE: 'school', MY_PROFILE: 'staff', STUDENT_LEAVE: 'cal', SUGGESTION: 'mega',
 };
 
 const PATHS = {
@@ -94,6 +104,8 @@ const PATHS = {
   fuel: 'M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 10h10M14 8h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3',
   // steering wheel: rim, hub and three spokes (Driver & Attendant Duty)
   wheel: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 14.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2zM3.4 10.4l6.1 1.1M20.6 10.4l-6.1 1.1M12 14.6V21M5.6 7.2a8 8 0 0 1 12.8 0',
+  // banknote: note, centre coin and corner marks (Fees & Billing)
+  cash: 'M3 7h18v10H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6 10v.01M18 14v.01',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   dot: 'M12 12h.01',
 };
@@ -114,7 +126,7 @@ export function MenuIcon({ name, size = 18 }) {
 export function buildMenu(menu, role) {
   const byModule = new Map();
   // "My Profile" and "My Transport" are the student's own pages; staff see students in Student Records / the transport screens
-  for (const m of menu.filter((x) => !['MY_PROFILE', 'MY_TRANSPORT', 'MY_ALERTS'].includes(x.screenCode) || role === 'Student')) {
+  for (const m of menu.filter((x) => !['MY_PROFILE', 'MY_TRANSPORT', 'MY_ALERTS', 'MY_FEES', 'MY_EXAM_SEAT'].includes(x.screenCode) || role === 'Student')) {
     if (!byModule.has(m.moduleName)) byModule.set(m.moduleName, []);
     byModule.get(m.moduleName).push(m);
   }

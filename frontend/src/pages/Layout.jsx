@@ -12,7 +12,7 @@ import { ChangePasswordDrawer } from '../components/ChangePassword.jsx';
 import { OtpDrawer } from '../components/Otp.jsx';
 import { AmcBanner } from '../components/Amc.jsx';
 import { AskAiPanel, clearAskAi } from './AskAI.jsx';
-import { folderArt } from '../components/HostelArt.jsx';
+import { folderArt, screenArt } from '../components/HostelArt.jsx';
 import { AlertBell } from './HostelParentAlerts.jsx';
 
 const OPEN_KEY = 'erp.menu.open';
@@ -95,7 +95,7 @@ export default function Layout() {
   const link = (m, cls = '', crumb) => (
     <NavLink key={m.screenCode} to={`/app/${m.screenCode.toLowerCase()}`} onClick={() => setMobileOpen(false)}
       className={({ isActive }) => `menu-item ${cls} ${isActive ? 'active' : ''} ${m.isImplemented ? '' : 'pending'}`}>
-      <span className="mi-ico" aria-hidden="true">{SCREEN_EMOJI[m.screenCode] ?? '▫️'}</span>
+      <span className="mi-ico" aria-hidden="true">{screenArt(m.screenCode) ?? SCREEN_EMOJI[m.screenCode] ?? '▫️'}</span>
       <span>{m.screenName}{crumb && <span className="menu-crumb">{crumb}</span>}</span>
       {!m.isImplemented && <span className="tag">soon</span>}
     </NavLink>

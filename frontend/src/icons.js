@@ -5,13 +5,16 @@ export const SCREEN_EMOJI = {
   ELECTIVE_ALLOCATION: '🔀', STUDENT_ELECTIVE: '☑️', ROOM_TYPE: '🏷️', ROOM: '🚪', FACILITY: '🛠️', ROOM_FACILITY: '🖥️', PERIOD: '⏰', TEACHER_SUBJECT: '🧑‍🏫', TIMETABLE: '🗓️', ALT_TIMETABLE: '🔄',
   ATTENDANCE: '🙋', LESSON_PLAN: '📖', HOMEWORK: '📝', HOMEWORK_SUBMISSION: '📤', ASSIGNMENT: '📎', GRADE: '🏅', MARK_SCHEME: '⚖️', TEST: '🧪', TEST_SCHEDULE: '📅', RETEST_SCHEDULE: '🔁',
   MARK_ENTRY: '✍️', MARK_VERIFY: '✅', GRADE_CARD: '📜', CIRCULAR: '📰', ANNOUNCEMENT: '📢', CALENDAR: '🗓️', EVENT: '🎉',
-  STUDENT_APPLICATION: '📋', STUDENT_ADMISSION: '🎓', PREVIOUS_SCHOOL: '🏛️', STUDENT_RECORD: '🧑‍🎓', STUDENT_LEAVE: '🌴', STUDENT_DOCUMENT: '📁', DOCUMENT_TYPE: '🗃️', ROLL_NUMBER: '🔢', ID_CARD: '🪪', CERTIFICATE: '📃', CERT_DESIGNER: '🎖️', EXAM_REPORTS: '📑',
-  CLASS_PROMOTION: '⬆️', CLASS_DEMOTION: '⬇️', STUDENT_DISCONTINUE: '🚷', TRANSFER_CERTIFICATE: '📄', ALUMNI: '🤝', MY_PROFILE: '🙂', MY_TRANSPORT: '🚌', SPECIAL_CLASS: '⭐', TIMETABLE_FINALIZE: '🔒', STAFF_QR_GATE: '📺', STAFF_QR_SCAN: '📱', MY_ALERTS: '🔔', HOSTEL_PARENT_ALERT: '🔔', TRANSPORT_ROUTE_REQUEST: '🔁',
-  STAFF: '👥', STAFF_PROFILE: '📇', LETTER_TEMPLATE: '✉️', STAFF_ATTENDANCE: '🕘', LEAVE: '🏖️', LEAVE_APPROVAL: '👍', LEAVE_TYPE: '🏷️',
+  STUDENT_APPLICATION: '📋', STUDENT_ADMISSION: '🎓', STUDENT_ADMISSION_BULK: '👥', STUDENT_QUICK_ADMISSION: '🚪', STUDENT_ADMISSION_CHECKLIST: '✅', PREVIOUS_SCHOOL: '🏛️', STUDENT_RECORD: '🧑‍🎓', STUDENT_LEAVE: '🎒', STUDENT_DOCUMENT: '📁', DOCUMENT_TYPE: '🗃️', ROLL_NUMBER: '🔢', ID_CARD: '🪪', CERTIFICATE: '📃', CERT_DESIGNER: '🎖️', EXAM_REPORTS: '📑',
+  CLASS_PROMOTION: '⬆️', CLASS_DEMOTION: '⬇️', STUDENT_DISCONTINUE: '🚷', TRANSFER_CERTIFICATE: '📄', ALUMNI: '🤝', MY_PROFILE: '🙂', MY_TRANSPORT: '🚌', SPECIAL_CLASS: '⭐', TIMETABLE_FINALIZE: '🔒', STAFF_QR_GATE: '📺', STAFF_QR_SCAN: '📱', MY_ALERTS: '🔔', MY_FEES: '💳', MY_EXAM_SEAT: '🪑', EXAM_ROOM_LAYOUT: '🏫', EXAM_SEATING: '🪑', EXAM_SEATING_REPORTS: '🖨️',HOSTEL_PARENT_ALERT: '🔔', TRANSPORT_ROUTE_REQUEST: '🔁',
+  STAFF: '👥', STAFF_PROFILE: '📇', LETTER_TEMPLATE: '✉️', STAFF_ATTENDANCE: '🕘', LEAVE: '📝', LEAVE_APPROVAL: '✅', LEAVE_TYPE: '🏷️',
+  FEE_DASHBOARD: '💰', FEE_YEAR: '📅', FEE_HEAD: '🏷️', FEE_STRUCTURE: '🧮', FEE_COUNTER: '🏧', FEE_DEMAND: '📋', FEE_COLLECTION: '💵', FEE_SESSION: '🔓', FEE_RECEIPTS: '🧾', FEE_REPORTS: '📊', FEE_OUTSTANDING: '⏳',
+  FEE_FINE: '⏰', FEE_SCHOLARSHIP: '🎓', FEE_SCHOLARSHIP_APPROVE: '🔏', FEE_DUE_REPORTS: '🔔',
+  FEE_SERVICE_RATES: '🏨', FEE_SERVICE_STATUS: '🚌', FEE_ADVANCE_REFUND: '↩️', FEE_CHEQUE_BOUNCE: '⛔', FEE_CARRY_FORWARD: '📆', FEE_ONLINE_PAYMENTS: '🌐',
 };
 export const FOLDER_EMOJI = {
   'Users & Access': '🔐', 'Security & Monitoring': '📡', 'Academic Setup': '⚙️', Subjects: '📚', 'Room Master': '🏫', Timetable: '🗓️', Attendance: '🙋', Teaching: '🧑‍🏫', Examinations: '🧮', Communication: '📢', 'Calendar & Events': '🎉',
-  Admissions: '🎓', 'Student Records': '🧑‍🎓', 'Student Movement': '🚀', Staff: '👥', 'Staff Attendance': '🕘', Leave: '🏖️', 'Transport Setup': '🚌', Assignments: '🔗', 'Fuel & Maintenance': '⛽', 'Driver Duty': '🧑‍✈️', 'GPS Tracking': '🛰️', More: '➕',
+  Admissions: '🎓', 'Student Records': '🧑‍🎓', 'Student Movement': '🚀', Staff: '👥', 'Staff Attendance': '🕘', Leave: '📅', 'Transport Setup': '🚌', Assignments: '🔗', 'Fuel & Maintenance': '⛽', 'Driver Duty': '🧑‍✈️', 'GPS Tracking': '🛰️', 'Fee Setup': '⚙️', 'Fee Counter': '💵', 'Fee Reports': '📊', 'Fines & Concessions': '🎁', More: '➕',
 };
 
 const BY_NAME = [

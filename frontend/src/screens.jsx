@@ -1,6 +1,7 @@
 import MasterPage from './components/MasterPage.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Admission from './pages/Admission.jsx';
+import { AdmissionChecklist, BulkAdmit, QuickAdmission } from './pages/AdmissionFast.jsx';
 import StudentRecords from './pages/StudentRecords.jsx';
 import Users from './pages/Users.jsx';
 import ScreenRights from './pages/ScreenRights.jsx';
@@ -55,6 +56,12 @@ import SpecialClasses from './pages/SpecialClasses.jsx';
 import TimetableFinalize from './pages/TimetableFinalize.jsx';
 import CertificateDesigner from './pages/CertificateDesigner.jsx';
 import ExamReports from './pages/ExamReports.jsx';
+import { CashCounters, CounterSession, FeeCollection, FeeDashboard, FeeDemands, FeeHeads, FeeOutstanding, FeeReceipts, FeeReports, FeeStructure, FinancialYears } from './pages/Fees.jsx';
+import { DueReports, FineManagement, ScholarshipApproval, Scholarships } from './pages/FeesMore.jsx';
+import { ServiceFeeStatus, ServiceFees } from './pages/FeesService.jsx';
+import { AdvanceRefunds, CarryForward, ChequeBounce } from './pages/FeesBilling.jsx';
+import { MyFees, OnlinePayments } from './pages/FeesOnline.jsx';
+import { ExamRoomLayout, MyExamSeat, SeatingAllocation, SeatingReports } from './pages/ExamSeating.jsx';
 import OtpSecurity from './pages/OtpSecurity.jsx';
 import { ApiMonitor, IpControl } from './pages/ApiMonitor.jsx';
 import { ClassTeachers, MarkScheme, StaffPasswords, StaffRoles } from './pages/StaffAdmin.jsx';
@@ -715,6 +722,9 @@ export const screenComponents = {
   ALT_TIMETABLE: AltTimetable,
   ATTENDANCE: Attendance,
   STUDENT_ADMISSION: Admission,
+  STUDENT_ADMISSION_BULK: BulkAdmit,
+  STUDENT_QUICK_ADMISSION: QuickAdmission,
+  STUDENT_ADMISSION_CHECKLIST: AdmissionChecklist,
   STUDENT_RECORD: StudentRecords,
   STAFF: Staff,
   ELECTIVE_ALLOCATION: ElectiveAllocation,
@@ -767,6 +777,11 @@ export const screenComponents = {
   TRANSPORT_ROUTE_REQUEST: RouteChangeRequests,
   MY_TRANSPORT: MyTransport,
   MY_ALERTS: MyAlerts,
+  MY_FEES: MyFees,
+  MY_EXAM_SEAT: MyExamSeat,
+  EXAM_ROOM_LAYOUT: ExamRoomLayout,
+  EXAM_SEATING: SeatingAllocation,
+  EXAM_SEATING_REPORTS: SeatingReports,
   STAFF_QR_GATE: QrGate,
   STAFF_QR_SCAN: QrScan,
   SPECIAL_CLASS: SpecialClasses,
@@ -790,4 +805,25 @@ export const screenComponents = {
   HOSTEL_MAINTENANCE: HostelMaintenance,
   HOSTEL_REPORTS: HostelReports,
   OTP_SECURITY: OtpSecurity,
+  FEE_DASHBOARD: FeeDashboard,
+  FEE_YEAR: FinancialYears,
+  FEE_HEAD: FeeHeads,
+  FEE_STRUCTURE: FeeStructure,
+  FEE_COUNTER: CashCounters,
+  FEE_DEMAND: FeeDemands,
+  FEE_COLLECTION: FeeCollection,
+  FEE_SESSION: CounterSession,
+  FEE_RECEIPTS: FeeReceipts,
+  FEE_REPORTS: FeeReports,
+  FEE_OUTSTANDING: FeeOutstanding,
+  FEE_FINE: FineManagement,
+  FEE_SCHOLARSHIP: Scholarships,
+  FEE_SCHOLARSHIP_APPROVE: ScholarshipApproval,
+  FEE_DUE_REPORTS: DueReports,
+  FEE_SERVICE_RATES: ServiceFees,
+  FEE_SERVICE_STATUS: ServiceFeeStatus,
+  FEE_ADVANCE_REFUND: AdvanceRefunds,
+  FEE_CHEQUE_BOUNCE: ChequeBounce,
+  FEE_ONLINE_PAYMENTS: OnlinePayments,
+  FEE_CARRY_FORWARD: CarryForward,
 };

@@ -19,6 +19,7 @@ public static class ScreenCatalog
     public const string StaffMgmt = "Staff Management";
     public const string HostelMgmt = "Hostel Management";
     public const string TransportMgmt = "Transport Management";
+    public const string FeesMgmt = "Fees & Billing";
 
     public static readonly Item[] All =
     [
@@ -64,6 +65,10 @@ public static class ScreenCatalog
         new("MARK_SCHEME", "Internal / External Marks", Academic, true, "view"),
         new("TEST_SCHEDULE", "Test Date Scheduling", Academic, true, "view", "view"),
         new("RETEST_SCHEDULE", "Re-Test Scheduling", Academic, true, "view", "view"),
+        // exam seating: room desk layouts, seating plans (patterns, desk labels), printable seating reports
+        new("EXAM_ROOM_LAYOUT", "Exam Room Layout", Academic, true, "view"),
+        new("EXAM_SEATING", "Seating Allocation", Academic, true, "view"),
+        new("EXAM_SEATING_REPORTS", "Seating Reports", Academic, true, "view"),
         new("ASSIGNMENT", "Assignment Management", Academic, true, "full", "view"),
         new("CIRCULAR", "Circular Management", Academic, true, "view", "view"),
         new("ANNOUNCEMENT", "Announcement Management", Academic, true, "view", "view"),
@@ -82,6 +87,10 @@ public static class ScreenCatalog
 
         new("STUDENT_APPLICATION", "Student Application Form", StudentMgmt, true),
         new("STUDENT_ADMISSION", "Student Admission", StudentMgmt, true),
+        // admission fast-track (35_AdmissionFastTrack.sql): many applications at once, walk-ins in one step, what is still missing
+        new("STUDENT_ADMISSION_BULK", "Bulk Admit", StudentMgmt, true),
+        new("STUDENT_QUICK_ADMISSION", "Quick Admission (walk-in)", StudentMgmt, true),
+        new("STUDENT_ADMISSION_CHECKLIST", "Admission Checklist", StudentMgmt, true),
         new("CLASS_PROMOTION", "Class Promotion", StudentMgmt, true),
         new("CLASS_DEMOTION", "Class Demotion", StudentMgmt, true),
         new("STUDENT_DISCONTINUE", "Student Discontinuation", StudentMgmt, true),
@@ -99,6 +108,9 @@ public static class ScreenCatalog
         new("MY_TRANSPORT", "My Transport", StudentMgmt, true, "none", "full"),
         // hostel notices for parents (absent at roll call, went out / came back, not back on time), student login
         new("MY_ALERTS", "My Alerts", StudentMgmt, true, "none", "full"),
+        // the child's fees: pay online through the school's gateway, download receipts (38_FeesOnlinePayment.sql)
+        new("MY_FEES", "My Fees", StudentMgmt, true, "none", "full"),
+        new("MY_EXAM_SEAT", "My Exam Seat", StudentMgmt, true, "none", "full"),
 
         new("STAFF", "Staff Details", StaffMgmt, true),
         new("STAFF_PROFILE", "Staff Profile", StaffMgmt, true, "view"),
@@ -171,6 +183,31 @@ public static class ScreenCatalog
         new("TRANSPORT_ATTENDANT", "Bus Attendants", TransportMgmt, true),
         // route / stop change requests from parents (My Transport) or entered by the office
         new("TRANSPORT_ROUTE_REQUEST", "Route / Stop Change Requests", TransportMgmt, true),
+
+        // Fees & Billing (phase 1, 33_Fees.sql): hostel and transport fees are not part of it
+        new("FEE_DASHBOARD", "Fees Dashboard", FeesMgmt, true),
+        new("FEE_YEAR", "Financial Year", FeesMgmt, true),
+        new("FEE_HEAD", "Fees & Sub-fees", FeesMgmt, true),
+        new("FEE_STRUCTURE", "Fee Structure", FeesMgmt, true),
+        new("FEE_COUNTER", "Cash Counters", FeesMgmt, true),
+        new("FEE_DEMAND", "Fee Demands", FeesMgmt, true),
+        new("FEE_COLLECTION", "Fee Collection", FeesMgmt, true),
+        new("FEE_SESSION", "Counter Open / Day Close", FeesMgmt, true),
+        new("FEE_RECEIPTS", "Receipts & Cancellation", FeesMgmt, true),
+        new("FEE_REPORTS", "Collection Reports", FeesMgmt, true),
+        new("FEE_OUTSTANDING", "Fee Outstanding", FeesMgmt, true),
+        new("FEE_FINE", "Fine Management", FeesMgmt, true),
+        new("FEE_SCHOLARSHIP", "Scholarships & Concessions", FeesMgmt, true),
+        new("FEE_SCHOLARSHIP_APPROVE", "Scholarship Approval", FeesMgmt, true),
+        new("FEE_DUE_REPORTS", "Due Reports", FeesMgmt, true),
+        // hostel & transport fees (36_FeesHostelTransport.sql) and the billing gaps (37_FeesBillingGaps.sql)
+        new("FEE_SERVICE_RATES", "Hostel & Transport Fees", FeesMgmt, true),
+        new("FEE_SERVICE_STATUS", "Hostel & Transport Fee Status", FeesMgmt, true),
+        new("FEE_ADVANCE_REFUND", "Advance & Refunds", FeesMgmt, true),
+        new("FEE_CHEQUE_BOUNCE", "Cheque Bounce", FeesMgmt, true),
+        new("FEE_CARRY_FORWARD", "Year-end Carry Forward", FeesMgmt, true),
+        // phase 3D: online payments made in My Fees, with their receipts, and the ones the office must look at
+        new("FEE_ONLINE_PAYMENTS", "Online Payments", FeesMgmt, true),
     ];
 
     /// <summary>The catalog as the JSON that HR.MergeScreenCatalog expects.</summary>

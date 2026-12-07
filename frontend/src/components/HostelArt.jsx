@@ -269,12 +269,44 @@ const FOLDER_TILES = {
   'Driver Duty': TILE('#7c3aed', '#db2777', ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M3.5 12H10M14 12h6.5M12 14v7']),
   'GPS Tracking': TILE('#0d9488', '#2563eb', ['M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z', 'M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z']),
   Assignments: TILE('#0891b2', '#2563eb', ['M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7']),
+  // Fees & Billing folders
+  'Fee Counter': TILE('#16a34a', '#0d9488', ['M3 7h18v10H3z', 'M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z', 'M6 10v.01M18 14v.01']),
+  'Fee Setup': TILE('#7c3aed', '#2563eb', ['M4 6h16M4 12h16M4 18h10', 'M18 16l2 2-2 2']),
+  'Fee Reports': TILE('#ea580c', '#db2777', ['M4 20V10M10 20V4M16 20v-7M22 20H2']),
+  // Leave folder (Leave Request, Leave Approval, Leave Types): a calendar with the days off marked
+  Leave: TILE('#6366f1', '#0d9488', ['M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M4 10h16', 'M8 3v4M16 3v4', 'M8 14h3v3H8z', 'M13 14h3']),
+  'Fines & Concessions': TILE('#d97706', '#7c3aed', ['M20 12v9H4v-9', 'M2 7h20v5H2z', 'M12 21V7', 'M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z', 'M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z']),
 };
 /** Gradient icon tile for a menu folder, or null when the folder has none. */
 export function folderArt(name, size = 22) {
   const t = FOLDER_TILES[name];
   if (!t) return null;
-  const id = `ft-${name.replace(/\W/g, '')}`;
+  return tileSvg(t, `ft-${name.replace(/\W/g, '')}`, size);
+}
+
+/* ------------------------------------------------- screen icon tiles (drawn icons that say what the screen does) */
+const CAL = ['M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M4 10h16', 'M8 3v4M16 3v4'];
+const SCREEN_TILES = {
+  // Student Leave: a calendar with a student's graduation cap on the day off
+  STUDENT_LEAVE: TILE('#f97316', '#e11d48', [...CAL, 'M7.5 15l4.5-2.2 4.5 2.2-4.5 2.2z', 'M9.5 16v1.6c1.5 1 3.5 1 5 0V16']),
+  // Leave Request: a leave letter going out (sheet with lines and a send arrow)
+  LEAVE: TILE('#6366f1', '#2563eb', ['M13 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8l4 4v5', 'M8 9h6M8 13h5M8 17h3', 'M15 18h6M18.5 15.5L21 18l-2.5 2.5']),
+  // Leave Approval: a calendar with a big tick
+  LEAVE_APPROVAL: TILE('#16a34a', '#0d9488', [...CAL, 'M8.5 15l2.5 2.5 4.5-5']),
+  // Leave Types: a calendar with a tag
+  LEAVE_TYPE: TILE('#7c3aed', '#db2777', [...CAL, 'M9 13h4l3 3-3 3H9z', 'M11 16h.01']),
+  // My Exam Seat: a desk with a chair and a pin on it
+  MY_EXAM_SEAT: TILE('#2563eb', '#7c3aed', ['M3 10h18', 'M5 10v9M19 10v9', 'M9 15h6v4M9 15v4', 'M12 7.5s-2-1.7-2-3.2a2 2 0 1 1 4 0c0 1.5-2 3.2-2 3.2z']),
+  // My Fees: a card with a rupee sign
+  MY_FEES: TILE('#16a34a', '#2563eb', ['M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M3 9.5h18', 'M10 11.5h5M10 13.5h5M11 11.5c2.6 0 2.6 3.5 0 3.5l2.8 2.8']),
+};
+/** Drawn icon tile for a screen, or null when the screen uses its emoji. */
+export function screenArt(code, size = 22) {
+  const t = SCREEN_TILES[code];
+  return t ? tileSvg(t, `st-${code}`, size) : null;
+}
+
+function tileSvg(t, id, size) {
   return (
     <svg className="folder-tile" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={t.from} /><stop offset="1" stopColor={t.to} /></linearGradient></defs>

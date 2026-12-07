@@ -5,7 +5,7 @@ import { useAuth } from '../auth.jsx';
 
 const RIGHTS = [['canView', 'View'], ['canAdd', 'Add'], ['canEdit', 'Edit'], ['canDelete', 'Delete']];
 const ROLE_COLOR = { Admin: '#c4372f', Teacher: '#2457c5', Student: '#1f8a4c' };
-const MODULE_ICON = { Administration: '🛡️', 'Academic Management': '📘', 'Student Management': '🎓', 'Staff Management': '🧑‍🏫', 'Hostel Management': '🏨', 'Transport Management': '🚌' };
+const MODULE_ICON = { Administration: '🛡️', 'Academic Management': '📘', 'Student Management': '🎓', 'Staff Management': '🧑‍🏫', 'Hostel Management': '🏨', 'Transport Management': '🚌', 'Fees & Billing': '💰' };
 const sig = (rows) => JSON.stringify(rows.map((r) => [r.screenId, r.canView, r.canAdd, r.canEdit, r.canDelete]));
 
 /**

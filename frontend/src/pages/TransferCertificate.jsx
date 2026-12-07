@@ -125,6 +125,14 @@ function IssueForm({ studentId, onDone, onCancel, existing, letterhead }) {
     }).catch((e) => setError(errorText(e)));
   }, [studentId, existing]);
 
+  // fee clearance (Fees & Billing 3C): a warning only, never blocks the TC
+  const [fees, setFees] = useState(null);
+  const sid = existing?.studentId ?? studentId;
+  useEffect(() => { setFees(null); if (sid) api.get(`/fees/billing/clearance/${sid}`).then((r) => setFees(r.data)).catch(() => setFees(null)); }, [sid]);
+  const owes = Number(fees?.balance ?? 0) > 0;
+  const loaded = !!form;
+  useEffect(() => { if (owes && loaded && !existing) setForm((f) => ({ ...f, feeDuesCleared: false })); }, [owes, loaded, existing]);
+
   if (error && !form) return <Flash error={error} />;
   if (!form) return <div className="muted">Loading the student's records…</div>;
   const set = (k, v) => setForm({ ...form, [k]: v });
@@ -132,6 +140,7 @@ function IssueForm({ studentId, onDone, onCancel, existing, letterhead }) {
 
   async function save(e) {
     e.preventDefault();
+    if (!existing && owes && !await confirm({ title: 'Fees are not fully paid', text: `${pre.studentName} still owes ₹${Number(fees.balance).toLocaleString('en-IN')}. Issue the TC anyway?`, confirmText: 'Issue anyway', icon: 'warning' })) return;
     setError(''); setBusy(true);
     try {
       const num = (v) => (v === '' || v == null ? null : Number(v));
@@ -169,6 +178,13 @@ function IssueForm({ studentId, onDone, onCancel, existing, letterhead }) {
         <div className="alert info">
           Filled in from the records{midYear ? '. The student is leaving during the year, so promotion is "not applicable" and the attendance is up to the leaving date' : ''}.
           Check each section; the preview certificate shows exactly what will print. Issuing marks the student as <b>TC</b> and closes their login.
+        </div>
+      )}
+      {fees && (owes || Number(fees.depositToRefund) > 0 || Number(fees.advanceLeft) > 0) && (
+        <div className="alert warn tc-fee-warn">
+          {owes && <div>⚠️ <b>Fees not paid: ₹{Number(fees.balance).toLocaleString('en-IN')}</b>{fees.unpaidFees ? ` (${fees.unpaidFees})` : ''}. Collect at Fee Collection before the TC, or issue it with "dues paid: No".</div>}
+          {Number(fees.depositToRefund) > 0 && <div>↩️ Caution deposit to pay back: ₹{Number(fees.depositToRefund).toLocaleString('en-IN')} (Fees → Advance &amp; Refunds).</div>}
+          {Number(fees.advanceLeft) > 0 && <div>💳 Unused advance credit: ₹{Number(fees.advanceLeft).toLocaleString('en-IN')}.</div>}
         </div>
       )}
       <div className="tcf-layout">
