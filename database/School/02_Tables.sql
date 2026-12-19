@@ -2090,6 +2090,10 @@ BEGIN
     )
 END
 GO
+-- Joining Letter designer: page, font names, sizes, alignment and block layout as JSON (NULL = the standard look)
+IF COL_LENGTH(N'SchoolAcad.LetterTemplate', N'DesignJson') IS NULL
+    ALTER TABLE [SchoolAcad].[LetterTemplate] ADD DesignJson NVARCHAR(MAX) NULL;
+GO
 
 IF OBJECT_ID(N'[SchoolAcad].[IdCardTemplate]', N'U') IS NULL
 BEGIN

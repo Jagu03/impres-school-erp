@@ -9,6 +9,7 @@ import { HostelBanner } from '../components/HostelArt.jsx';
 import OsmMap, { metres } from '../components/OsmMap.jsx';
 import { BusArt, routeColor } from './Transport.jsx';
 import { DriverPhones } from './TransportPhone.jsx';
+import { BoardingList } from '../components/TripBoarding.jsx';
 
 /*
  * Transport Management, phase 4 (backend: Controllers/TransportGpsControllers.cs, database/School/19_TransportGps.sql).
@@ -190,6 +191,7 @@ function Live({ data, reload, onHistory }) {
                   <span className={`status ${v.overSpeed ? 's-bad' : tone}`}>{v.overSpeed ? `Over speed ${num(v.speedKmh)} km/h` : v.gpsStatus}</span>
                 </header>
                 {v.tripId && <div className="gps-trip">📱 Phone trip by <b>{v.tripDriverName}</b> ({v.tripSession}) since {fmtTime(String(v.tripStartedAt).slice(11, 16))}</div>}
+                {v.tripId && v.vehicleId === selId && <div className="gps-board" onClick={(e) => e.stopPropagation()}><BoardingList tripId={v.tripId} session={v.tripSession} office poll={20000} /></div>}
                 {v.routeCode ? <div className="small"><span className="tp-route" style={{ '--rc': routeColor(v.routeCode) }}><b>{v.routeCode}</b><span>{v.routeName}</span></span></div> : <div className="muted small">Not on a route</div>}
                 <div className="muted small">
                   {v.gpsStatus === 'No signal' ? (v.gpsTrackingId ? `Tracking ID ${v.gpsTrackingId}: no position received yet` : 'No GPS tracking ID') : <>

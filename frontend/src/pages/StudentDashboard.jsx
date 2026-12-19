@@ -7,6 +7,7 @@ import { Flash } from '../components/alerts.jsx';
 import { TypeBadge, dayColour } from '../components/ui.jsx';
 import { Avatar, BLUE, Card, STATUS, fmtDate, pct } from '../components/dash.jsx';
 import { fmtTime } from '../format.js';
+import { NoticeFileChips } from '../components/NoticeFiles.jsx';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SESSION = { P: ['Present', STATUS.present], A: ['Absent', STATUS.absent], L: ['Leave', STATUS.leave], O: ['On duty', '#7e22ce'] };
@@ -125,7 +126,7 @@ export default function StudentDashboard() {
         {d.announcements.length === 0 && <div className="tw:text-sm tw:text-slate-500">No announcements.</div>}
         {d.announcements.map((a) => (
           <div key={a.announcementId} className="dash-row tw:items-start">
-            <div className="tw:flex-1 tw:min-w-0"><div className="tw:font-semibold tw:text-slate-900">{a.title}</div><div className="tw:text-xs tw:text-slate-500">{a.message}</div></div>
+            <div className="tw:flex-1 tw:min-w-0"><div className="tw:font-semibold tw:text-slate-900">{a.title}</div><div className="tw:text-xs tw:text-slate-500">{a.message}</div><NoticeFileChips kind="announcement" id={a.announcementId} compact /></div>
             <TypeBadge name={a.priority} />
           </div>
         ))}

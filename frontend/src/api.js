@@ -27,6 +27,9 @@ api.interceptors.response.use(
     return r;
   },
   (err) => {
+    // server stopped / being updated (IIS app_offline, 502-504) or not reachable: show the maintenance message
+    if (!err.response && err.code !== 'ERR_CANCELED') window.dispatchEvent(new Event('server-down'));
+    if ([502, 503, 504].includes(err.response?.status)) window.dispatchEvent(new Event('server-down'));
     if (err.response?.status === 401 && !err.config.url.includes('/auth/login') && !err.config.url.includes('/auth/otp')) onUnauthorized();
     // AMC expired / not active: the server refuses everything; the app shows the lock screen (components/Amc.jsx)
     if (err.response?.status === 403 && err.response.data?.code === 'AMC_EXPIRED') window.dispatchEvent(new CustomEvent('amc-locked', { detail: err.response.data }));
@@ -46,5 +49,7 @@ export function errorText(err) {
   if (d?.title) return d.title;
   if (err?.response?.status === 403) return 'You do not have rights for this action.';
   if (err?.response?.status === 429) return 'Too many attempts. Please wait a minute.';
+  if ([502, 503, 504].includes(err?.response?.status) || (err && !err.response && err.code === 'ERR_NETWORK')) return 'The server is under maintenance or cannot be reached. Please try again later.';
+  if (err?.response?.status === 404 && typeof d !== 'object') return 'This page or record could not be found.';
   return err?.message || 'Something went wrong.';
 }

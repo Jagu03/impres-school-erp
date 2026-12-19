@@ -14,6 +14,26 @@ import { AmcBanner } from '../components/Amc.jsx';
 import { AskAiPanel, clearAskAi } from './AskAI.jsx';
 import { folderArt, screenArt } from '../components/HostelArt.jsx';
 import { AlertBell } from './HostelParentAlerts.jsx';
+import { PortalArt, myPortals, portalMenu, setPortalKey, usePortal } from '../portal.jsx';
+import { NotifyBell, ProfileMenu } from '../components/TopbarMenus.jsx';
+import HelpBot from '../components/HelpBot.jsx';
+
+// Ask AI is hidden for now (its menu entry and top-bar button); set to true to bring it back.
+const ASK_AI_ON = false;
+
+/** Top-bar switch between the modules this login has screens in, and "All modules". */
+function ModuleSwitch({ portal, mine, onPick }) {
+  if (!portal) return null;
+  if (mine.length < 2) return <span className="pt-now" title="Signed in to this module"><PortalArt portal={portal} size={22} />{portal.short}</span>;
+  return (
+    <label className="pt-switch" title="Switch module">
+      <PortalArt portal={portal} size={22} />
+      <select value={portal.key} onChange={(e) => onPick(e.target.value)} aria-label="Switch module">
+        {mine.map((p) => <option key={p.key} value={p.key}>{p.title}</option>)}
+      </select>
+    </label>
+  );
+}
 
 const OPEN_KEY = 'erp.menu.open';
 const readOpen = () => { try { return new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || '[]')); } catch { return new Set(); } };
@@ -31,7 +51,7 @@ export default function Layout() {
   const [pass, setPass] = useState(false);
   const [otp, setOtp] = useState(false);
   const [askAi, setAskAi] = useState(false);
-  const canAskAi = session.user.role !== 'Student' && (session.menu ?? []).some((m) => m.screenCode === 'ASK_AI');
+  const canAskAi = ASK_AI_ON && session.user.role !== 'Student' && (session.menu ?? []).some((m) => m.screenCode === 'ASK_AI');
   // hostel notices for parents: a bell in the top bar of student logins
   const hasAlerts = session.user.role === 'Student' && (session.menu ?? []).some((m) => m.screenCode === 'MY_ALERTS');
   const navigate = useNavigate();
@@ -39,18 +59,27 @@ export default function Layout() {
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState(readOpen);
 
-  const tree = useMemo(() => buildMenu(session.menu, session.user.role), [session.menu, session.user.role]);
+  // signed in to one module (start page): the menu shows only that module; rights are unchanged
+  const portal = usePortal(session.user.role);
+  const mine = useMemo(() => (session.user.role === 'Student' ? [] : myPortals(session.menu)), [session.menu, session.user.role]);
+  const shownMenu = useMemo(() => (ASK_AI_ON ? session.menu : (session.menu ?? []).filter((m) => m.screenCode !== 'ASK_AI')), [session.menu]);
+  const tree = useMemo(() => buildMenu(portalMenu(shownMenu, portal), session.user.role), [shownMenu, session.user.role, portal]);
+  const fullTree = useMemo(() => (portal ? buildMenu(shownMenu, session.user.role) : tree), [portal, tree, shownMenu, session.user.role]);
+  // there is no "all modules" menu: a sign-in from /login (or a QR link) opens the first module the login can use
+  useEffect(() => { if (!portal && mine.length) setPortalKey(mine[0].key); }, [portal, mine]);
+  const pickModule = (key) => { setPortalKey(key); setFilter(''); navigate('/app'); };
   const profile = useSchoolProfile();
   const activeCode = location.pathname.split('/')[2]?.toUpperCase();
 
   // where the current screen sits, for the folder auto-open and the breadcrumb
   const where = useMemo(() => {
-    for (const g of tree) for (const e of g.entries) {
+    // a screen of another module (opened from a link) still gets its breadcrumb and guide
+    for (const t of [tree, fullTree]) for (const g of t) for (const e of g.entries) {
       const item = e.items.find((i) => i.screenCode === activeCode);
       if (item) return { group: groupOf(g.module), module: g.module, folder: e.items.length > 1 ? e.name : null, key: e.key, item };
     }
     return null;
-  }, [tree, activeCode]);
+  }, [tree, fullTree, activeCode]);
 
   // open the folder (and the module inside a section such as Operations) of the current screen
   useEffect(() => {
@@ -105,7 +134,21 @@ export default function Layout() {
     if (await confirm({ title: 'Sign out?', text: 'You will need your School Code, username and password to sign in again.', confirmText: 'Sign out', icon: 'question' })) { clearAskAi(); logout(); }
   }
 
-  const initials = session.user.displayName.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+
+  // signed in to a module this login has no screens in: say so instead of an empty app
+  if (portal && !portal.modules.some((m) => (session.menu ?? []).some((x) => x.moduleName === m))) return (
+    <div className="pt-page" style={{ '--pc': portal.color, '--pc2': portal.color2 }}>
+      <main className="pt-none card">
+        <PortalArt portal={portal} size={72} />
+        <h2>No {portal.title} screens for your login</h2>
+        <p className="muted">{session.user.displayName} ({session.user.role}) has no rights in {portal.title}. Ask the admin to give your role these screens in Screen Rights, or open a module you can use.</p>
+        <div className="pt-none-actions">
+          {mine.map((p) => <button key={p.key} type="button" className="btn" onClick={() => pickModule(p.key)}><PortalArt portal={p} size={20} /> {p.title}</button>)}
+          <button type="button" className="btn primary" onClick={() => { clearAskAi(); logout(); }}>Sign out</button>
+        </div>
+      </main>
+    </div>
+  );
 
   return (
     <div className={`shell ${mobileOpen ? 'menu-open' : ''} ${hidden ? 'sidebar-hidden' : ''}`}>
@@ -113,7 +156,7 @@ export default function Layout() {
         <div className="sidebar-head">
           <SchoolLogo profile={profile} name={session.school.schoolName} size={42} className="sb-logo" />
           <div className="sb-head-text">
-            <div className="brand">School ERP</div>
+            <div className="brand">{portal ? `${portal.title}` : 'School ERP'}</div>
             <div className="school-name" title={session.school.schoolName}>{session.school.schoolName}</div>
             <div className="muted small">{session.school.schoolCode}</div>
           </div>
@@ -158,6 +201,7 @@ export default function Layout() {
           </div>
           {where && <ScreenGuide key={activeCode} code={activeCode} name={where.item.screenName} />}
           <div className="spacer" />
+          <ModuleSwitch portal={portal} mine={mine} onPick={pickModule} />
           {canAskAi && activeCode !== 'ASK_AI' && <button className="btn ai-top-btn" title="Ask AI about the school's data" aria-label="Ask AI" onClick={() => setAskAi(true)}>
             <span aria-hidden="true">✨</span><span className="ai-top-text">Ask AI</span>
           </button>}
@@ -168,24 +212,18 @@ export default function Layout() {
               ? <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z" /></svg>
               : <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>}
           </button>
-          <button className="icon-btn" title="Customize" aria-label="Customize" onClick={() => setCustomize(true)}>
+          <button className="icon-btn tb-wide" title="Customize" aria-label="Customize" onClick={() => setCustomize(true)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
               <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
             </svg>
           </button>
-          {session.user.role !== 'Student' && <button className="icon-btn" title="Change password" aria-label="Change password" onClick={() => setPass(true)}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4M12 15v2" /></svg>
-          </button>}
-          {session.user.role !== 'Student' && myOtp && (myOtp.enabled || myOtp.mode !== 'Off') && <button className={`icon-btn ${myOtp.enabled ? 'otp-on' : 'otp-off'}`} title={myOtp.enabled ? 'One-time code (OTP): on' : 'One-time code (OTP): off'} aria-label="One-time code (OTP)" onClick={() => setOtp(true)}>
+          {session.user.role !== 'Student' && myOtp && (myOtp.enabled || myOtp.mode !== 'Off') && <button className={`icon-btn tb-wide ${myOtp.enabled ? 'otp-on' : 'otp-off'}`} title={myOtp.enabled ? 'One-time code (OTP): on' : 'One-time code (OTP): off'} aria-label="One-time code (OTP)" onClick={() => setOtp(true)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4" /></svg>
           </button>}
-          <div className="user-chip">
-            <span>{session.user.displayName}</span>
-            <span className="role">{session.user.role}</span>
-          </div>
-          <span className="avatar-chip" aria-hidden="true">{initials}</span>
-          <button className="btn ghost" onClick={signOut}>Sign out</button>
+          {session.user.role !== 'Student' && <NotifyBell session={session} />}
+          <ProfileMenu session={session} portal={portal} onPassword={() => setPass(true)} onSignOut={signOut} onCustomize={() => setCustomize(true)}
+            onOtp={session.user.role !== 'Student' && myOtp && (myOtp.enabled || myOtp.mode !== 'Off') ? () => setOtp(true) : null} />
         </header>
         <main className="content" style={{ '--pg-ico': `"${SCREEN_EMOJI[activeCode] ?? ''}"` }}><AmcBanner /><Outlet /></main>
       </div>
@@ -194,6 +232,7 @@ export default function Layout() {
       {otp && <OtpDrawer onClose={() => setOtp(false)} />}
       {customize && <CustomizePanel onClose={() => setCustomize(false)} />}
       {askAi && <AskAiPanel onClose={() => setAskAi(false)} />}
+      <HelpBot session={session} />
     </div>
   );
 }

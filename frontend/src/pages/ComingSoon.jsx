@@ -1,10 +1,12 @@
+import StatusScreen from '../components/StatusScreen.jsx';
+
+/** A screen in the menu whose page is not ready, or is temporarily switched off. */
 export default function ComingSoon({ screen }) {
   return (
-    <div className="card">
-      <h2>{screen.screenName}</h2>
-      <p>This screen is planned. Its database table is ready and it already appears in Screen Rights,
-        so access can be set up before the page is built.</p>
-      <p className="muted small">Screen code: {screen.screenCode}</p>
-    </div>
+    <StatusScreen kind="maintenance" code="Temporarily unavailable" title={`${screen.screenName} is currently under maintenance`}
+      text="This screen is not available right now. Please try again later, or contact the administrator if you need it urgently.">
+      <button type="button" className="btn" onClick={() => window.history.back()}>← Go back</button>
+      <a className="btn primary" href="/app">Go to my home page</a>
+    </StatusScreen>
   );
 }

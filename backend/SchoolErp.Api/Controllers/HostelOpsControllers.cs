@@ -39,7 +39,7 @@ public class HostelOpsController(SchoolDb db, RightsService rights, PhotoStore f
         foreach (var s in new[] { "HOSTEL_VISITOR", "HOSTEL_ATTENDANCE", "HOSTEL_STUDENT_LEAVE", "HOSTEL_GATE", "HOSTEL_MAINTENANCE" })
             if (await rights.HasAsync(User, s, RightType.View))
                 return Ok((await db.FetchAsync("Hostel.FetchAllocations", new { Status = "Allocated" }))
-                    .Select(r => new { studentId = r["StudentId"], name = r["StudentName"], admissionNo = r["AdmissionNo"], classSection = r["ClassSectionName"], hostelId = r["HostelId"], hostelName = r["HostelName"], roomNo = r["RoomNo"], bedNo = r["BedNo"] }));
+                    .Select(r => new { studentId = r["StudentId"], name = r["StudentName"], admissionNo = r["AdmissionNo"], classSection = r["ClassSectionName"], hostelId = r["HostelId"], hostelName = r["HostelName"], roomNo = r["RoomNo"], bedNo = r["BedNo"], rollNo = r["RollNo"], gender = r["Gender"], photoPath = r["PhotoPath"] }));
         return RightsService.Forbidden(RightType.View);
     }
 

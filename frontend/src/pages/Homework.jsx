@@ -7,6 +7,8 @@ import { useAuth } from '../auth.jsx';
 import StudentHomework from './StudentHomework.jsx';
 import { DeleteDrawer, DeletedLog } from '../components/ClassDelete.jsx';
 import { DateInput } from '../components/inputs.jsx';
+import Drawer from '../components/Drawer.jsx';
+import { MoreBar, TeachHero, useMore } from '../components/TeachUI.jsx';
 import { fmtDate, isoDate } from '../format.js';
 import { validate } from '../components/validation.js';
 
@@ -129,7 +131,8 @@ function StaffHomework({ rights }) {
     return s;
   }, [rows]);
 
-  const classes = [...new Set(rows.map((h) => h.classSectionName))].sort();
+  const more = useMore(24, [filter, cls, subject, q].join('|'));
+  const classes = [...new Set(rows.map((h) => h.classSectionName))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const subjects = [...new Set(rows.map((h) => h.subjectName))].sort();
   const shown = useMemo(() => rows.filter((h) => {
     const st = statusOf(h);
@@ -196,7 +199,6 @@ function StaffHomework({ rights }) {
     clear();
     const blank = Object.fromEntries(Object.entries(h).map(([k, v]) => [k, v ?? '']));
     setForm({ ...empty(), ...blank });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function remove(h) {
@@ -217,27 +219,32 @@ function StaffHomework({ rights }) {
 
   return (
     <div>
-      <div className="page-head">
-        <h2>Homework Management</h2>
-        <div className="spacer" />
+      <TeachHero code="HOMEWORK" tone="blue" title="Homework Management" text="Give homework to a class, follow who has handed it in, and open it to check the answers."
+        stats={[['homework', stats.total], ['handed in', `${stats.given ? Math.round((stats.handed * 100) / stats.given) : 0}%`]]}>
         {rights.canDelete && <DeletedLog screen="HOMEWORK" />}
         {rights.canAdd && !form && opts.allotments.length > 0 && (
-          <button className="btn primary" onClick={() => { clear(); setForm(empty()); }}>+ New homework</button>
+          <button type="button" className="btn primary" onClick={() => { clear(); setForm(empty()); }}>+ New homework</button>
         )}
-      </div>
+      </TeachHero>
+      {stats.tocheck > 0 && filter !== 'tocheck' && (
+        <div className="tu-todo"><span>✍️ <b>{stats.tocheck}</b> handed-in answer{stats.tocheck > 1 ? 's are' : ' is'} waiting to be checked.</span><button type="button" className="btn small" onClick={() => setFilter('tocheck')}>Show them</button></div>
+      )}
       {opts.allotments.length === 0 && <div className="alert info">No subjects are allotted to you this year (Teacher-Subject Allotment).</div>}
       <Flash error={error} notice={notice} />
       {deleting && <DeleteDrawer screen="HOMEWORK" id={deleting.homeworkId} name={deleting.title} onClose={() => setDeleting(null)} onDone={() => { setDeleting(null); load(); }} />}
 
       {form && (
-        <form className="card form hw-form" onSubmit={save} noValidate>
-          <div className="hw-form-head">
-            <h3 style={{ margin: 0 }}>{form.homeworkId ? 'Edit homework' : 'New homework'}</h3>
+        <Drawer wide kicker="Homework Management" title={form.homeworkId ? 'Edit homework' : 'New homework'} onClose={() => setForm(null)} onSubmit={save}
+          footer={<>
+            <button className="btn primary">{form.isPublished ? 'Save and publish' : 'Save as draft'}</button>
+            <button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button>
+          </>}>
+          <div className="tu-tags">
             {allotment && <span className="hw-subject" style={{ '--hw': typeColours(allotment.subjectName)[1], '--hwbg': typeColours(allotment.subjectName)[0] }}>{allotment.subjectName}</span>}
           </div>
           <div className="hw-form-grid">
             <div className="hw-form-main">
-              <label>Class-section and subject <b className="req">*</b>
+              <label><span className="field-label">Class-section and subject <b className="req">*</b></span>
                 <select value={form.teacherSubjectAllotmentId} onChange={(e) => setForm({ ...form, teacherSubjectAllotmentId: e.target.value, lessonPlanId: '' })}>
                   <option value="">— Select —</option>
                   {opts.allotments.map((a) => (
@@ -247,7 +254,7 @@ function StaffHomework({ rights }) {
                   ))}
                 </select>
               </label>
-              <label>Title <b className="req">*</b><input maxLength={200} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Exercise 4.2, questions 1–10" /></label>
+              <label><span className="field-label">Title <b className="req">*</b></span><input maxLength={200} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Exercise 4.2, questions 1–10" /></label>
               <label>Instructions
                 <textarea rows={4} maxLength={2000} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="What should students do? Pages, questions, format…" />
                 <span className="muted small hw-count">{(form.description ?? '').length} / 2000</span>
@@ -255,8 +262,8 @@ function StaffHomework({ rights }) {
               <label>Material link<input maxLength={500} value={form.attachmentPath} onChange={(e) => set('attachmentPath', e.target.value)} placeholder="optional: https://… link to a worksheet" /></label>
             </div>
             <div className="hw-form-side">
-              <label>Assigned on <b className="req">*</b><DateInput value={form.assignedDate} onChange={(e) => set('assignedDate', e.target.value)} /></label>
-              <label>Due on <b className="req">*</b><DateInput value={form.dueDate} min={form.assignedDate} onChange={(e) => set('dueDate', e.target.value)} /></label>
+              <label><span className="field-label">Assigned on <b className="req">*</b></span><DateInput value={form.assignedDate} onChange={(e) => set('assignedDate', e.target.value)} /></label>
+              <label><span className="field-label">Due on <b className="req">*</b></span><DateInput value={form.dueDate} min={form.assignedDate} onChange={(e) => set('dueDate', e.target.value)} /></label>
               <div className="hw-quick">
                 {[['Tomorrow', 1], ['+2 days', 2], ['+1 week', 7]].map(([l, n]) => (
                   <button key={l} type="button" className={`chip ${form.dueDate === inDays(n, form.assignedDate) ? 'on' : ''}`} onClick={() => set('dueDate', inDays(n, form.assignedDate))}>{l}</button>
@@ -273,11 +280,7 @@ function StaffHomework({ rights }) {
               <p className="muted small" style={{ margin: 0 }}>Publishing gives it to every student of the class; for an elective only to students who chose it.</p>
             </div>
           </div>
-          <div className="actions">
-            <button className="btn primary">{form.isPublished ? 'Save and publish' : 'Save as draft'}</button>
-            <button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button>
-          </div>
-        </form>
+        </Drawer>
       )}
 
       <div className="hw-tiles">
@@ -309,7 +312,7 @@ function StaffHomework({ rights }) {
 
       {view === 'cards' ? (
         <div className="hw-grid">
-          {shown.map((h) => <HomeworkCard key={h.homeworkId} h={h} rights={rights} onEdit={edit} onRemove={remove} onDelete={setDeleting} />)}
+          {more.cut(shown).map((h) => <HomeworkCard key={h.homeworkId} h={h} rights={rights} onEdit={edit} onRemove={remove} onDelete={setDeleting} />)}
           {loaded && shown.length === 0 && (
             <div className="card hw-empty">
               <div className="hw-empty-ico">📚</div>
@@ -328,6 +331,7 @@ function StaffHomework({ rights }) {
               : rights.canEdit && h.submittedCount === 0 && <DeleteBtn label="Remove" onClick={() => remove(h)} />}
           </>} />
       )}
+      {view === 'cards' && <MoreBar shown={more.n} total={shown.length} onMore={more.more} what="homework" />}
       <p className="muted small">Check and mark the work in <Link to="/app/homework_submission">Homework Submission</Link>.</p>
     </div>
   );

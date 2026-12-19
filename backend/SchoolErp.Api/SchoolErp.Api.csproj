@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>SchoolErp.Api</RootNamespace>
+    <!-- IIS: run the app as its own process; the IIS module restarts it if it ever stops (in-process left the site on 503) -->
+    <AspNetCoreHostingModel>OutOfProcess</AspNetCoreHostingModel>
   </PropertyGroup>
 
   <ItemGroup>

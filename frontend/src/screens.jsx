@@ -14,6 +14,7 @@ import StudentElectives from './pages/StudentElectives.jsx';
 import LessonPlan from './pages/LessonPlan.jsx';
 import Homework from './pages/Homework.jsx';
 import HomeworkSubmission from './pages/HomeworkSubmission.jsx';
+import Assignments from './pages/Assignments.jsx';
 import Calendar from './pages/Calendar.jsx';
 import { MarkEntry, MarkVerify } from './pages/Marks.jsx';
 import GradeCard from './pages/GradeCard.jsx';
@@ -55,6 +56,9 @@ import { QrGate, QrScan } from './pages/StaffQr.jsx';
 import SpecialClasses from './pages/SpecialClasses.jsx';
 import TimetableFinalize from './pages/TimetableFinalize.jsx';
 import CertificateDesigner from './pages/CertificateDesigner.jsx';
+import JoiningLetterDesigner from './pages/JoiningLetterDesigner.jsx';
+import MedicalRegister from './pages/MedicalRegister.jsx';
+import { noticeFilesFor } from './components/NoticeFiles.jsx';
 import ExamReports from './pages/ExamReports.jsx';
 import { CashCounters, CounterSession, FeeCollection, FeeDashboard, FeeDemands, FeeHeads, FeeOutstanding, FeeReceipts, FeeReports, FeeStructure, FinancialYears } from './pages/Fees.jsx';
 import { DueReports, FineManagement, ScholarshipApproval, Scholarships } from './pages/FeesMore.jsx';
@@ -65,6 +69,7 @@ import { ExamRoomLayout, MyExamSeat, SeatingAllocation, SeatingReports } from '.
 import OtpSecurity from './pages/OtpSecurity.jsx';
 import { ApiMonitor, IpControl } from './pages/ApiMonitor.jsx';
 import { ClassTeachers, MarkScheme, StaffPasswords, StaffRoles } from './pages/StaffAdmin.jsx';
+import { ClassSectionBoard } from './components/ClassBoards.jsx';
 import Certificates from './pages/Certificates.jsx';
 import StudentLeave from './pages/StudentLeave.jsx';
 
@@ -294,7 +299,7 @@ export const masterConfigs = {
     ],
   },
   CLASS_SECTION: {
-    title: 'Class-Section Allotment', singular: 'Allotment', key: 'classSectionAllotmentId', deleteName: (r) => `${r.className} - ${r.sectionName} (${r.yearName})`,
+    title: 'Class-Section Allotment', singular: 'Allotment', key: 'classSectionAllotmentId', renderList: ClassSectionBoard, deleteName: (r) => `${r.className} - ${r.sectionName} (${r.yearName})`,
     defaults: { isActive: true, maxStrength: 40 },
     fields: [
       { name: 'acadYearId', label: 'Academic year', type: 'select', lookup: 'academic-years', display: 'yearName', required: true },
@@ -556,7 +561,8 @@ export const masterConfigs = {
   },
   CIRCULAR: {
     title: 'Circular Management', singular: 'Circular', key: 'circularId', deleteName: (r) => `${r.circularNo ?? ''} ${r.subject}`.trim(),
-    note: 'The circular number is generated. A class can be chosen only for Students / Parents circulars.',
+    note: 'The circular number is generated. A class can be chosen only for Students / Parents circulars. Attach PDF, pictures, Word or Excel files (up to 10 MB each).',
+    ...noticeFilesFor('circular', 'circularId'),
     defaults: { isActive: true, isPublished: false, audience: 'All' },
     fields: [
       { name: 'circularNo', label: 'No', form: false },
@@ -572,7 +578,8 @@ export const masterConfigs = {
   },
   ANNOUNCEMENT: {
     title: 'Announcement Management', singular: 'Announcement', key: 'announcementId', deleteName: (r) => r.title,
-    note: 'Shown to its audience between the two dates once published. A class-section can be chosen only for Students.',
+    note: 'Shown to its audience between the two dates once published. A class-section can be chosen only for Students. Attach PDF, pictures, Word or Excel files (up to 10 MB each).',
+    ...noticeFilesFor('announcement', 'announcementId'),
     defaults: { isActive: true, isPublished: true, audience: 'All', priority: 'Normal' },
     fields: [
       { name: 'title', label: 'Title', required: true, maxLength: 200 },
@@ -732,6 +739,7 @@ export const screenComponents = {
   LESSON_PLAN: LessonPlan,
   HOMEWORK: Homework,
   HOMEWORK_SUBMISSION: HomeworkSubmission,
+  ASSIGNMENT: (props) => <Assignments config={{ ...masterConfigs.ASSIGNMENT, screen: 'ASSIGNMENT' }} {...props} />,
   CALENDAR: Calendar,
   MARK_ENTRY: MarkEntry,
   MARK_VERIFY: MarkVerify,
@@ -787,6 +795,8 @@ export const screenComponents = {
   SPECIAL_CLASS: SpecialClasses,
   TIMETABLE_FINALIZE: TimetableFinalize,
   CERT_DESIGNER: CertificateDesigner,
+  LETTER_TEMPLATE: JoiningLetterDesigner,   // the designer replaces the plain master form (masterConfigs.LETTER_TEMPLATE)
+  MEDICAL_REGISTER: MedicalRegister,
   EXAM_REPORTS: ExamReports,
   HOSTEL_PARENT_ALERT: ParentAlerts,
   HOSTEL_DASHBOARD: HostelDashboard,

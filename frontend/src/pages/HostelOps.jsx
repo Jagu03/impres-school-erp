@@ -740,6 +740,123 @@ function GateOutDrawer({ approved, onClose, onDone }) {
   );
 }
 
+/**
+ * Quick gate desk: type 3 letters of the name or the roll / admission number, pick the student, press Check-Out or
+ * Check-In. The student's photo, name, roll number, status and the date and time are shown as soon as it is recorded.
+ */
+function QuickGate({ openRows, approved, canOut, canIn, onDone }) {
+  const [list, setList] = useState(null);
+  const [q, setQ] = useState('');
+  const [pick, setPick] = useState(null);
+  const [purpose, setPurpose] = useState('Outing');
+  const [back, setBack] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(null);
+  const [cursor, setCursor] = useState(0);
+  useEffect(() => { api.get('/hostel-ops/stay-students').then((r) => setList(r.data)).catch(() => setList([])); }, []);
+  const outOf = useMemo(() => new Map(openRows.map((r) => [r.studentId, r])), [openRows]);
+  const term = q.trim().toLowerCase();
+  const matches = term.length < 3 ? [] : (list ?? []).filter((s) => `${s.name} ${s.rollNo ?? ''} ${s.admissionNo ?? ''}`.toLowerCase().includes(term)).slice(0, 8);
+  const out = pick ? outOf.get(pick.studentId) : null;
+  const hasLeave = pick && approved.some((l) => l.studentId === pick.studentId && !l.movementId);
+  function choose(s) {
+    setPick(s); setQ(''); setError(''); setDone(null); setBack('');
+    setPurpose(approved.some((l) => l.studentId === s.studentId && !l.movementId) ? 'Leave' : 'Outing');
+  }
+  async function act(kind) {
+    if (!pick) return;
+    setBusy(true); setError('');
+    try {
+      const when = new Date();
+      if (kind === 'out') {
+        const { data } = await api.post('/hostel-ops/gate/out', { studentId: pick.studentId, purpose, outTime: null, expectedReturn: purpose === 'Leave' ? null : (back || null), studentLeaveId: null, remarks: '' });
+        saved(data.message);
+      } else {
+        const { data } = await api.post(`/hostel-ops/gate/${out.movementId}/in`, {});
+        saved(data.message);
+      }
+      setDone({ ...pick, kind, at: when, purpose: kind === 'out' ? purpose : out.purpose, since: kind === 'in' ? out.outTime : null });
+      setPick(null); onDone();
+    } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  }
+  const show = done ?? pick;
+  return (
+    <section className="card gq">
+      <div className="gq-search">
+        <label htmlFor="gq-q"><b>🔎 Find the student</b> <span className="muted small">Type at least 3 letters of the name, or the roll / admission number</span></label>
+        <input id="gq-q" autoComplete="off" value={q} placeholder={list ? 'e.g. Arj, 12, ADM00…' : 'Loading hostel students…'} disabled={!list}
+          onChange={(e) => { setQ(e.target.value); setCursor(0); }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setCursor((c) => Math.min(c + 1, matches.length - 1)); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setCursor((c) => Math.max(c - 1, 0)); }
+            if (e.key === 'Enter' && matches[cursor]) { e.preventDefault(); choose(matches[cursor]); }
+          }} />
+        {term.length > 0 && term.length < 3 && <div className="muted small gq-hint">Keep typing… ({3 - term.length} more)</div>}
+        {term.length >= 3 && (
+          <ul className="gq-results" role="listbox">
+            {matches.map((s, i) => {
+              const o = outOf.get(s.studentId);
+              return (
+                <li key={s.studentId}>
+                  <button type="button" role="option" aria-selected={i === cursor} className={i === cursor ? 'on' : ''} onClick={() => choose(s)} onMouseEnter={() => setCursor(i)}>
+                    <StudentAvatar id={s.studentId} name={s.name} gender={s.gender} photoPath={s.photoPath} size={36} />
+                    <span className="gq-who"><b>{s.name}</b><span className="muted small">Roll {s.rollNo ?? '—'} · {s.admissionNo} · {s.classSection}</span></span>
+                    <span className={`gq-st ${o ? 'out' : 'in'}`}>{o ? `Out · ${o.purpose}` : 'Inside'}</span>
+                  </button>
+                </li>
+              );
+            })}
+            {!matches.length && <li className="muted small gq-none">No hostel student matches “{q.trim()}”.</li>}
+          </ul>
+        )}
+      </div>
+      <div className={`gq-card ${done ? `done ${done.kind}` : pick ? (out ? 'is-out' : 'is-in') : 'empty'}`}>
+        {!show ? (
+          <div className="gq-empty"><span aria-hidden="true">🏠</span><b>Search and choose a student</b><span className="muted small">Their photo, details and the Check-In / Check-Out buttons appear here.</span></div>
+        ) : (
+          <>
+            <div className="gq-top">
+              <StudentAvatar id={show.studentId} name={show.name} gender={show.gender} photoPath={show.photoPath} size={92} />
+              <div className="gq-info">
+                <b className="gq-name">{show.name}</b>
+                <span>Roll No <b>{show.rollNo ?? '—'}</b> · Adm {show.admissionNo}</span>
+                <span className="muted small">{show.classSection} · {show.hostelName}{show.roomNo ? ` · Room ${show.roomNo}` : ''}{show.bedNo ? ` · Bed ${show.bedNo}` : ''}</span>
+              </div>
+            </div>
+            {done ? (
+              <div className="gq-receipt">
+                <span className="gq-big">{done.kind === 'out' ? '↗ Checked out' : '↙ Checked in'}</span>
+                <div className="gq-when"><span><small>Date</small><b>{fmtDate(isoDate(done.at))}</b></span><span><small>Time</small><b>{done.at.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</b></span><span><small>{done.kind === 'out' ? 'Going for' : 'Was out for'}</small><b>{done.purpose}</b></span>
+                  {done.since && <span><small>Went out</small><b>{date10(done.since)} {time12(done.since)}</b></span>}</div>
+                <button type="button" className="btn" onClick={() => { setDone(null); document.getElementById('gq-q')?.focus(); }}>Next student</button>
+              </div>
+            ) : (
+              <>
+                <div className={`gq-now ${out ? 'out' : 'in'}`}>{out ? <>Now: <b>Out of the hostel</b> since {date10(out.outTime)} {time12(out.outTime)} ({out.purpose})</> : <>Now: <b>Inside the hostel</b>{hasLeave ? ' · has approved leave' : ''}</>}</div>
+                {!out && canOut && (
+                  <div className="gq-purpose">
+                    <div className="gt-purposes">{Object.entries(PURPOSE).map(([pp, [ico, col]]) => (
+                      <button key={pp} type="button" className={`gt-purpose ${purpose === pp ? 'on' : ''}`} style={{ '--pc': col }} onClick={() => setPurpose(pp)} aria-pressed={purpose === pp}><span aria-hidden="true">{ico}</span>{pp}</button>
+                    ))}</div>
+                    {purpose !== 'Leave' && <label className="gq-back"><span><CalendarIcon /> <ClockSmall /> Expected back (optional)</span><input type="datetime-local" value={back} min={nowLocal()} onChange={(e) => setBack(e.target.value)} /></label>}
+                  </div>
+                )}
+                <Flash error={error} />
+                <div className="gq-btns">
+                  <button type="button" className="btn gq-out" disabled={busy || !!out || !canOut} onClick={() => act('out')}>↗ Check-Out</button>
+                  <button type="button" className="btn gq-in" disabled={busy || !out || !canIn} onClick={() => act('in')}>↙ Check-In</button>
+                  <button type="button" className="btn small" onClick={() => setPick(null)}>Clear</button>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function HostelGate({ rights }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -769,6 +886,7 @@ export function HostelGate({ rights }) {
         {rights?.canAdd && <button type="button" className="btn primary" onClick={() => setAdding(true)}>+ Check-out</button>}
       </HostelBanner>
       <Flash error={error} />
+      <QuickGate openRows={out} approved={data?.approvedLeave ?? []} canOut={!!rights?.canAdd} canIn={!!rights?.canEdit} onDone={load} />
       <div className="gt-layout">
         <section>
           <h3 className="hdash-h">Out of the hostel now</h3>

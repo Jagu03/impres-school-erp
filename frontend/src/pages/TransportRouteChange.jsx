@@ -7,6 +7,7 @@ import { AuthImg, photoUrl } from '../components/photo.jsx';
 import { HostelBanner } from '../components/HostelArt.jsx';
 import { fmtDate, fmtDateTime, isoDate } from '../format.js';
 import { BusArt, routeColor } from './Transport.jsx';
+import { MyBusStatus } from '../components/TripBoarding.jsx';
 
 /*
  * Route / stop change requests (backend: Controllers/TransportRouteChangeControllers.cs, database/School/24_TransportRouteChange.sql).
@@ -300,6 +301,7 @@ export function MyTransport() {
         {!open && <button type="button" className="btn primary" onClick={() => setAsking(true)}>{d.now ? '🔁 Ask for a change' : '▶️ Ask to use the school bus'}</button>}
       </HostelBanner>
       <Flash error={error} />
+      <MyBusStatus />
       <NowCard now={d.now} title="Your child's school bus" />
       {open && <div className="alert info">Your request is {open.status === 'Pending' ? 'waiting for the transport office' : `approved and starts on ${fmtDate(open.effectiveFrom)}`}. You can send a new one after it is done.</div>}
       {(d.requests ?? []).length > 0 && <h3 className="hdash-h">My requests</h3>}

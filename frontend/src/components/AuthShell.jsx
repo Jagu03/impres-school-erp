@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useTheme } from '../theme.jsx';
 import LoginArt from './LoginArt.jsx';
+import { GbsShell } from './GbsFrame.jsx';
 
 const FEATURES = [
   ['Admissions & student records', 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M17 11a3 3 0 0 0 0-6M21 20a6 6 0 0 0-4-5.6'],
@@ -38,10 +39,27 @@ const svg = (d, size = 18) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 
-/** Split-screen frame for Sign in / Register: brand panel on the left, the form card on the right. */
+const STAFF_INFO = {
+  kicker: 'School management for educational institutions', smart: 'School',
+  features: [['Student Records', 'Admissions, profiles and documents', FEATURES[0][1]], ['Timetable & Attendance', 'Plan periods and mark attendance easily', FEATURES[1][1]],
+    ['Exams & Grade Cards', 'Tests, marks and report cards', FEATURES[2][1]], ['Circulars & Events', 'Notices, events and the school calendar', FEATURES[3][1]]],
+};
+const STUDENT_INFO = {
+  kicker: 'Student and parent portal', smart: 'Learning',
+  features: [['Attendance & Timetable', 'Your day, period by period', FEATURES[1][1]], ['Homework & Results', 'Homework, tests and marks', FEATURES[2][1]],
+    ['Leave from your Phone', 'Apply and track leave requests', STUDENT_FEATURES[2][1]], ['Circulars & Events', 'Notices and school events', FEATURES[3][1]]],
+};
+
+/** Frame for Sign in / Register / Forgot password: the GBS Educational Institutions look (components/GbsFrame.jsx). */
 export default function AuthShell({ children, wide = false, student = false }) {
+  return <div className={student ? 'gbs-student' : ''}><GbsShell info={student ? STUDENT_INFO : STAFF_INFO} wide={wide}>{children}</GbsShell></div>;
+}
+
+/** The earlier split-screen frame (brand panel + form card), kept for reference; no page uses it now. */
+export function ClassicAuthShell({ children, wide = false, student = false }) {
   const { resolved, update } = useTheme();
   return (
+    <div className="co-page">
     <div className={`login-page ${student ? 'student' : ''}`}>
       <section className="login-brand" aria-hidden="false">
         <div className="login-blob b1" /><div className="login-blob b2" /><div className="login-blob b3" />
@@ -74,6 +92,7 @@ export default function AuthShell({ children, wide = false, student = false }) {
         <div className={`login-form-wrap ${wide ? 'wide' : ''}`}>{children}</div>
         <p className="login-foot">© {new Date().getFullYear()} School ERP · Secure sign-in</p>
       </section>
+    </div>
     </div>
   );
 }

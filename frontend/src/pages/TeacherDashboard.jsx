@@ -7,6 +7,7 @@ import { Flash } from '../components/alerts.jsx';
 import { TypeBadge, dayColour } from '../components/ui.jsx';
 import { BLUE, Card, STATUS, StatCard, fmtDate, useTip } from '../components/dash.jsx';
 import { fmtTime } from '../format.js';
+import { NoticeFileChips } from '../components/NoticeFiles.jsx';
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const mins = (t) => { const [h, m] = String(t ?? '0:0').split(':').map(Number); return h * 60 + m; };
@@ -231,7 +232,7 @@ export default function TeacherDashboard() {
           {d.announcements.length === 0 && <div className="tw:text-sm tw:text-slate-500">No announcements.</div>}
           {d.announcements.map((a) => (
             <div key={a.announcementId} className="dash-row tw:items-start">
-              <div className="tw:flex-1"><div className="tw:font-semibold tw:text-slate-900">{a.title}</div><div className="tw:text-xs tw:text-slate-500">{a.message}</div></div>
+              <div className="tw:flex-1"><div className="tw:font-semibold tw:text-slate-900">{a.title}</div><div className="tw:text-xs tw:text-slate-500">{a.message}</div><NoticeFileChips kind="announcement" id={a.announcementId} compact /></div>
               <TypeBadge name={a.priority} />
             </div>
           ))}

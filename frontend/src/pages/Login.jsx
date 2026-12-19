@@ -8,12 +8,20 @@ import { Flash, notify } from '../components/alerts.jsx';
 const WRONG = 'The School Code, Username, or Password is incorrect.';
 import AuthShell, { DESKTOP, ICON, IconField, LoginTop } from '../components/AuthShell.jsx';
 import { errId, rules, signInError } from '../components/loginRules.js';
+import { ModuleShell } from './Portal.jsx';
+import { setPortalKey } from '../portal.jsx';
+import { ARROW, BackHome, GbsCardHead } from '../components/GbsFrame.jsx';
 
 const FIELDS = ['schoolCode', 'userName', 'password'];
 
 const REMEMBER = 'erp.rememberSchool';
 
-export default function Login() {
+/** Staff sign-in. With `module` (from /login/:module) it is that module's page and the menu then shows only that module. */
+export default function Login({ module = null }) {
+  const Shell = module ? ModuleShell : AuthShell;
+  const shellProps = module ? { module } : {};
+  const portalName = module ? module.title : 'School';
+  const Top = () => (module ? null : <LoginTop />);
   const { session, login, loginOtp } = useAuth();
   const [step, setStep] = useState(null);        // { ticket }: the password was right, the code is asked
   const [code, setCode] = useState('');
@@ -71,10 +79,17 @@ export default function Login() {
     setError('');
     if (!step) {
       setTouched({ schoolCode: true, userName: true, password: true });
+      // empty fields: a toast says what to fill in (the fields also show their own message)
+      const blank = FIELDS.filter((k) => !String(form[k] ?? '').trim());
+      if (blank.length) {
+        const names = blank.map((k) => ({ schoolCode: 'School Code', userName: 'Username', password: 'Password' })[k]);
+        notify(`Please enter your ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}.`, 'warning');
+      }
       const first = FIELDS.find((k) => errors[k]);
       if (first) { formRef.current?.querySelector(`#${first}`)?.focus(); return; }
     } else if (!recovery && code.replace(/\s/g, '').length !== 6) { setError('Enter the 6-digit code.'); return; }
     setBusy(true);
+    setPortalKey(module?.key ?? '');   // the module whose menu is shown after sign-in ('' = all)
     try {
       if (step) await loginOtp(step.ticket, code);
       else {
@@ -98,10 +113,9 @@ export default function Login() {
   }
 
   if (step) return (
-    <AuthShell>
+    <Shell {...shellProps}>
       <form className="login-card" onSubmit={submit}>
-        <LoginTop />
-        <div className="login-card-head"><h2>{recovery ? 'Recovery code' : 'One-time code'}</h2><p>{recovery ? 'Enter one of the recovery codes you kept. Each works once.' : 'Enter the 6-digit code of the authenticator app on your phone.'}</p></div>
+        <GbsCardHead title={recovery ? 'Recovery code' : 'One-time code'} text={recovery ? 'Enter one of the recovery codes you kept. Each works once.' : 'Enter the 6-digit code of the authenticator app on your phone.'} />
         <Flash error={error} inline={false} />
         {error && <div className="login-error" role="alert">{error}</div>}
         <IconField label={recovery ? 'Recovery code' : 'Code'} icon={ICON.lock}>
@@ -112,31 +126,28 @@ export default function Login() {
         <button type="button" className="login-secondary" onClick={() => { setStep(null); setError(''); }}>Back</button>
         {recovery && <p className="muted small">No recovery codes? Ask another administrator to reset your OTP.</p>}
       </form>
-    </AuthShell>
+    </Shell>
   );
 
   return (
-    <AuthShell>
-      <form className="login-card" onSubmit={submit} noValidate ref={formRef}>
-        <LoginTop />
-        <div className="login-card-head">
-          <h2>Welcome back</h2>
-          <p>Sign in with your School Code, username and password.</p>
-        </div>
+    <Shell {...shellProps}>
+      <form className="login-card gbs-signin" onSubmit={submit} noValidate ref={formRef}>
+        <GbsCardHead text={`Sign in to access your ${portalName} Portal`} />
+        <Top />
         <Flash error={quiet ? '' : error} inline={false} />
         {error && <div className="login-error" role="alert">{error}</div>}
 
         <IconField label="School Code" icon={ICON.school} name="schoolCode" error={shown('schoolCode')}>
-          <input value={form.schoolCode} onChange={set('schoolCode')} placeholder="e.g. SCH00001" required maxLength={20} autoFocus={DESKTOP && !form.schoolCode}
+          <input value={form.schoolCode} onChange={set('schoolCode')} placeholder="Enter your school code" required maxLength={20} autoFocus={DESKTOP && !form.schoolCode}
             autoComplete="organization" autoCapitalize="characters" spellCheck={false} style={{ textTransform: 'uppercase', letterSpacing: '.04em' }} {...aria('schoolCode')} />
         </IconField>
         <IconField label="Username" icon={ICON.user} name="userName" error={shown('userName')}>
-          <input value={form.userName} onChange={set('userName')} placeholder="Your username" autoComplete="username" required maxLength={50}
+          <input value={form.userName} onChange={set('userName')} placeholder="Enter your username" autoComplete="username" required maxLength={50}
             autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus={DESKTOP && !!form.schoolCode && !form.userName} {...aria('userName')} />
         </IconField>
         <IconField label="Password" icon={ICON.lock} name="password" error={shown('password')}
           hint={(caps || spaced) && <span className="caps-warn">{caps ? 'Caps Lock is on' : 'The password starts or ends with a space'}</span>}>
-          <input type={show ? 'text' : 'password'} value={form.password} onChange={set('password')} placeholder="Your password" maxLength={100}
+          <input type={show ? 'text' : 'password'} value={form.password} onChange={set('password')} placeholder="Enter your password" maxLength={100}
             autoComplete="current-password" required onKeyUp={capsCheck} onKeyDown={capsCheck} autoFocus={DESKTOP && !!form.schoolCode && !!form.userName} {...aria('password')} />
           <button type="button" className="ifield-eye" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -146,18 +157,18 @@ export default function Login() {
         </IconField>
 
         <div className="login-row">
-          <label className="login-check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember School Code</label>
+          <label className="login-check" title="Remembers your School Code on this computer"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me</label>
           <Link to="/forgot-password" className="small">Forgot password?</Link>
         </div>
 
         <button className="login-submit" disabled={busy || wait > 0}>
-          {busy ? <><span className="spinner" aria-hidden="true" /> Signing in…</> : wait > 0 ? `Try again in ${wait} s` : 'Sign in'}
+          {busy ? <><span className="spinner" aria-hidden="true" /> Signing in…</> : wait > 0 ? `Try again in ${wait} s` : <>Sign In <span className="gbs-arrow">{ARROW}</span></>}
         </button>
         <p className="login-safe"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /></svg> Encrypted sign-in. Five wrong attempts lock the account for 15 minutes.</p>
 
-        <div className="login-divider"><span>New to School ERP?</span></div>
-        <Link to="/register" className="login-secondary">Register your school</Link>
+        <BackHome />
+        {!module && <Link to="/register" className="gbs-register">New school? <b>Register your school</b></Link>}
       </form>
-    </AuthShell>
+    </Shell>
   );
 }

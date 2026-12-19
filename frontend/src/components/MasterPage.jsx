@@ -1,6 +1,6 @@
 import { iconFor } from '../icons.js';
 import { DeleteDrawer, DeletedLog } from './ClassDelete.jsx';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorText } from '../api.js';
 import { GridTable, TypeBadge, YesNo, YesNoToggle, toneFor, useGrid, EditBtn, DeleteBtn, SmartCell } from './ui.jsx';
 import { Flash, confirm, warn } from './alerts.jsx';
@@ -184,6 +184,7 @@ function RecordCard({ row, fields, lookups, config, canEdit, onEdit, onDelete })
         </dl>
       )}
       {note && <p className="mp-note">{row[note.name]}</p>}
+      {config.cardExtra && <config.cardExtra row={row} />}
       {(canEdit || onDelete) && (
         <div className="mp-card-foot">
           {canEdit && <EditBtn onClick={() => onEdit(row)} />}
@@ -216,6 +217,8 @@ export default function MasterPage({ config, rights }) {
   const [view, setViewState] = useState(() => readView(config.screen) ?? 'cards');
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(null);
+  // optional screen extras: config.drawerExtra (e.g. file uploads) collects work for config.afterSave, run once the record is saved
+  const pending = useRef([]);
   const canDelete = !!config.deleteName && !!rights.canDelete;
   const lookups = useLookups(config.fields.filter((f) => f.type === 'select' || f.type === 'multiselect').map((f) => f.lookup));
   const setView = (v) => { setViewState(v); saveView(config.screen, v); };
@@ -260,7 +263,7 @@ export default function MasterPage({ config, rights }) {
     }
     return errs;
   }
-  const begin = (values) => { setNotice(''); setError(''); setFieldErrors({}); setEditing(values); setSnapshot(JSON.stringify(values)); };
+  const begin = (values) => { pending.current = []; setNotice(''); setError(''); setFieldErrors({}); setEditing(values); setSnapshot(JSON.stringify(values)); };
   const openEdit = (r) => begin({ ...r });
   const change = (name, v) => {
     const next = { ...editing, [name]: v };
@@ -288,6 +291,18 @@ export default function MasterPage({ config, rights }) {
     setSaving(true);
     try {
       const { data } = await api.post(endpoint, { ...tidy(editing), [config.key]: editing[config.key] ?? 0 });
+      if (config.afterSave && pending.current.length) {
+        // a new record: its id is the one that was not in the list before
+        let id = editing[config.key];
+        if (!id) {
+          const before = new Set(rows.map((r) => r[config.key]));
+          const { data: fresh } = await api.get(endpoint);
+          id = fresh.map((r) => r[config.key]).filter((k) => !before.has(k)).sort((a, b) => b - a)[0];
+        }
+        try { await config.afterSave({ id, values: editing, pending: pending.current }); }
+        catch (err) { warn(errorText(err), 'Saved, but not everything was done'); }
+      }
+      pending.current = [];
       setNotice(data.message);
       setEditing(null);
       load();
@@ -375,6 +390,7 @@ export default function MasterPage({ config, rights }) {
                   ))}
                 </div>
               )}
+              {config.drawerExtra && <config.drawerExtra row={editing} isEdit={isEdit} rights={rights} pending={pending} />}
               {isEdit && (editing.createdDateTime || editing.modifiedDateTime) && (
                 <p className="muted small drawer-audit">
                   {editing.createdDateTime && <>Created {fmtDate(editing.createdDateTime)}{editing.createdByName ? ` by ${editing.createdByName}` : ''}. </>}

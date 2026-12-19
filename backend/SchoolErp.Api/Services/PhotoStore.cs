@@ -75,6 +75,50 @@ public class PhotoStore(IConfiguration config, IWebHostEnvironment env)
         return rel;
     }
 
+    public const int MaxNoticeFileBytes = 10 * 1024 * 1024;
+
+    /// <summary>File types allowed on circulars and announcements: extension -> (content type, check of the first bytes).</summary>
+    private static readonly Dictionary<string, (string Type, Func<byte[], bool> Ok)> NoticeTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".pdf"] = ("application/pdf", b => b.Length > 4 && b[0] == 0x25 && b[1] == 0x50 && b[2] == 0x44 && b[3] == 0x46),
+        [".jpg"] = ("image/jpeg", b => Sniff(b) == "image/jpeg"),
+        [".jpeg"] = ("image/jpeg", b => Sniff(b) == "image/jpeg"),
+        [".png"] = ("image/png", b => Sniff(b) == "image/png"),
+        [".gif"] = ("image/gif", b => b.Length > 6 && b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x38),
+        [".webp"] = ("image/webp", b => b.Length > 12 && b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46 && b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50),
+        [".docx"] = ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", IsZip),
+        [".xlsx"] = ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", IsZip),
+        [".pptx"] = ("application/vnd.openxmlformats-officedocument.presentationml.presentation", IsZip),
+        [".doc"] = ("application/msword", IsOle),
+        [".xls"] = ("application/vnd.ms-excel", IsOle),
+        [".ppt"] = ("application/vnd.ms-powerpoint", IsOle),
+        [".txt"] = ("text/plain", IsText),
+        [".csv"] = ("text/csv", IsText),
+    };
+    private static bool IsZip(byte[] b) => b.Length > 4 && b[0] == 0x50 && b[1] == 0x4B && b[2] == 0x03 && b[3] == 0x04;
+    private static bool IsOle(byte[] b) => b.Length > 8 && b[0] == 0xD0 && b[1] == 0xCF && b[2] == 0x11 && b[3] == 0xE0;
+    private static bool IsText(byte[] b) => !b.Take(8192).Contains((byte)0);
+
+    /// <summary>The allowed extensions, for messages.</summary>
+    public const string NoticeTypesText = "PDF, JPG, PNG, GIF, WEBP, Word (DOC/DOCX), Excel (XLS/XLSX), PowerPoint (PPT/PPTX), TXT or CSV";
+
+    /// <summary>Checks a circular / announcement file: (extension, content type) or null when the name and the contents do not agree.</summary>
+    public static (string Ext, string Type)? CheckNoticeFile(string fileName, byte[] bytes)
+    {
+        var ext = Path.GetExtension(fileName ?? "").ToLowerInvariant();
+        return NoticeTypes.TryGetValue(ext, out var t) && t.Ok(bytes) ? (ext == ".jpeg" ? ".jpg" : ext, t.Type) : null;
+    }
+
+    /// <summary>A circular / announcement file: notices/{circular|announcement}/{noticeId}-{ticks}{ext}</summary>
+    public async Task<string> SaveNoticeFileAsync(string schoolCode, string noticeType, int noticeId, byte[] bytes, string ext)
+    {
+        var rel = $"notices/{Safe(noticeType).ToLowerInvariant()}/{noticeId}-{DateTime.UtcNow.Ticks}{ext}";
+        var full = Path.Combine(Root, Safe(schoolCode), rel);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        await File.WriteAllBytesAsync(full, bytes);
+        return rel;
+    }
+
     /// <summary>The full path of a stored photo, or null when the path is missing, unsafe or the file is gone.</summary>
     public string? Find(string schoolCode, string? rel)
     {

@@ -6,6 +6,10 @@
  * The same rules drive the on-screen preview (pages/CertificateDesigner.jsx).
  */
 import { fmtDate } from '../format.js';
+import { applyPaper, embedFamily, fontByKey } from './pdfFonts.js';
+
+/** A script font (Great Vibes, Pinyon): titles keep their capitals as typed. */
+export const isScript = (k) => !!fontByKey(k).script;
 
 export const BLOCKS = {
   letterhead: 'School letterhead', numberDate: 'Number and date', title: 'Title', subtitle: 'Subtitle',
@@ -13,7 +17,7 @@ export const BLOCKS = {
 };
 
 export const DEFAULT_DESIGN = {
-  orientation: 'portrait', border: 'double', accent: '#1d4ed8', font: 'serif', titleStyle: 'underline',
+  orientation: 'portrait', paper: 'A4', border: 'double', accent: '#1d4ed8', font: 'serif', titleFont: '', titleStyle: 'underline',
   titleSize: 24, bodySize: 13, align: 'justify', lineGap: 1.9, boldValues: true, watermark: true, seal: true,
   subtitle: 'TO WHOMSOEVER IT MAY CONCERN', footer: '', signatures: ['Principal'],
   blocks: ['letterhead', 'numberDate', 'title', 'subtitle', 'body', 'signatures', 'footer'], hidden: [],
@@ -71,10 +75,10 @@ export async function buildDesignedCertificatePdf({ cert, letterhead }) {
   const d = withDefaults(cert.design);
   const doc = await PDFDocument.create();
   doc.setTitle(`${cert.title} - ${cert.personName ?? ''}`.trim());
-  const serif = d.font === 'serif';
-  const font = await doc.embedFont(serif ? StandardFonts.TimesRoman : StandardFonts.Helvetica);
-  const bold = await doc.embedFont(serif ? StandardFonts.TimesRomanBold : StandardFonts.HelveticaBold);
-  const italic = await doc.embedFont(serif ? StandardFonts.TimesRomanItalic : StandardFonts.HelveticaOblique);
+  // font names (components/pdfFonts.js): the text font, and the title font when the design picks another one
+  const { font, bold, italic } = await embedFamily(doc, d.font, StandardFonts);
+  const tf = d.titleFont && d.titleFont !== d.font ? await embedFamily(doc, d.titleFont, StandardFonts) : { bold };
+  const titleScript = isScript(d.titleFont || d.font);
   const [W, H] = PAGE[d.orientation] ?? PAGE.portrait;
   const M = MARGIN; const maxW = W - 2 * M;
   const accent = hex(d.accent, rgb); const ink = rgb(0.08, 0.09, 0.12); const grey = rgb(0.4, 0.42, 0.47);
@@ -138,13 +142,15 @@ export async function buildDesignedCertificatePdf({ cert, letterhead }) {
         const no = ok(`No: ${cert.certificateNo ?? '—'}`); const dt = `Date: ${fmtDate(cert.issueDate)}`;
         text(no, { x: M, y, size: 11, font, color: ink }); text(dt, { x: W - M - font.widthOfTextAtSize(dt, 11), y, size: 11, font, color: ink }); y -= 38;
       } else if (b === 'title') {
-        const t = ok(String(cert.title ?? '').toUpperCase()); let z = Number(d.titleSize) || 24; while (z > 10 && bold.widthOfTextAtSize(t, z) > maxW - 30) z -= 0.5;
-        const tw = bold.widthOfTextAtSize(t, z);
+        const tb = tf.bold; const okT = (s) => [...String(s ?? '')].map((ch) => { try { tb.encodeText(ch); return ch; } catch { return '?'; } }).join('');
+        // script fonts are written as typed (capitals in a script font are hard to read)
+        const t = okT(titleScript ? String(cert.title ?? '') : String(cert.title ?? '').toUpperCase()); let z = (Number(d.titleSize) || 24) * (titleScript ? 1.35 : 1); while (z > 10 && tb.widthOfTextAtSize(t, z) > maxW - 30) z -= 0.5;
+        const tw = tb.widthOfTextAtSize(t, z);
         if (d.titleStyle === 'ribbon') {
           if (draw) page.drawRectangle({ x: (W - tw) / 2 - 22, y: y - z * 0.45, width: tw + 44, height: z * 1.75, color: accent });
-          text(t, { x: (W - tw) / 2, y, size: z, font: bold, color: rgb(1, 1, 1) }); y -= z + 26;
+          text(t, { x: (W - tw) / 2, y, size: z, font: tb, color: rgb(1, 1, 1) }); y -= z + 26;
         } else {
-          text(t, { x: (W - tw) / 2, y, size: z, font: bold, color: accent });
+          text(t, { x: (W - tw) / 2, y, size: z, font: tb, color: accent });
           if (d.titleStyle === 'underline' && draw) { page.drawRectangle({ x: (W - tw) / 2, y: y - 7, width: tw, height: 1.4, color: accent }); page.drawRectangle({ x: (W - tw) / 2 + tw * 0.25, y: y - 11, width: tw * 0.5, height: 0.8, color: accent }); }
           y -= z + 24;
         }
@@ -184,5 +190,6 @@ export async function buildDesignedCertificatePdf({ cert, letterhead }) {
     });
   }
   if (footOn) { const t = ok(d.footer).slice(0, 140); let z = 8.5; while (z > 6 && font.widthOfTextAtSize(t, z) > maxW) z -= 0.25; page.drawText(t, { x: (W - font.widthOfTextAtSize(t, z)) / 2, y: 44, size: z, font, color: grey }); }
+  applyPaper(doc, d.paper);   // drawn on A4, scaled to A3 / A5
   return doc.save();
 }

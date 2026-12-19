@@ -59,6 +59,7 @@ public static class ScreenCatalog
         new("SPECIAL_CLASS", "Special Classes", Academic, true, "view"),
         new("ALT_TIMETABLE", "Alternative Timetable", Academic, true, "view"),
         new("ATTENDANCE", "Student Attendance", Academic, true, "full"),
+        new("MEDICAL_REGISTER", "Medical Register", Academic, true, "full"),
         new("LESSON_PLAN", "Lesson Plan / Notes of Lessons", Academic, true, "full"),
         new("TEST", "Test Creation", Academic, true, "view"),
         new("GRADE", "Grade Creation", Academic, true, "view"),

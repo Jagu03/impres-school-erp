@@ -7,6 +7,7 @@ import { fmtDateTime, fmtTime, isoDate } from '../format.js';
 import { metres } from '../components/OsmMap.jsx';
 import { BusArt, routeColor } from './Transport.jsx';
 import { MyReports, ReportProblem } from './TransportIncident.jsx';
+import { BoardingList } from '../components/TripBoarding.jsx';
 
 /*
  * GPS from the driver's phone (backend: Controllers/TransportPhoneControllers.cs, database/School/20_TransportPhone.sql).
@@ -262,6 +263,7 @@ export function MyTrip() {
               {(open.session === 'Evening' ? [...(d.stops ?? [])].reverse() : d.stops ?? []).map((s) => <li key={s.stopId}><span className="gps-stop" style={{ '--rc': routeColor(open.routeCode) }}>{s.stopOrder}</span>{s.stopName}<span className="muted small">{fmtTime(open.session === 'Morning' ? s.morningTime : s.eveningTime)}</span></li>)}
             </ol>
           )}
+          <BoardingList tripId={open.openTripId} session={open.session} canMark hereStopId={nearest && nearest.dist <= radius ? nearest.stopId : null} />
           <button type="button" className="btn danger mt-big" onClick={end} disabled={busy}>■ End trip</button>
         </section>
       ) : (

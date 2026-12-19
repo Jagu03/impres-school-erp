@@ -6348,6 +6348,7 @@ ALTER PROCEDURE [SchoolAcad].[MergeLetterTemplate]
 (
       @EditId INT = 0, @TemplateName NVARCHAR(100), @LetterType NVARCHAR(30) = N'JoiningLetter', @Subject NVARCHAR(200), @Body NVARCHAR(MAX)
     , @Terms NVARCHAR(MAX) = NULL, @SignatoryName NVARCHAR(100) = NULL, @SignatoryTitle NVARCHAR(100) = NULL, @IsDefault BIT = 0, @IsActive BIT = 1
+    , @DesignJson NVARCHAR(MAX) = NULL      -- Joining Letter designer; NULL keeps the saved design
     , @CreatedUserId SMALLINT, @LoginId BIGINT = 0, @Result NVARCHAR(350) = '' OUTPUT
 )
 AS
@@ -6357,17 +6358,19 @@ BEGIN
     IF ISNULL(@TemplateName, N'') = N'' OR ISNULL(LTRIM(RTRIM(@Subject)), N'') = N'' BEGIN SET @Result = 'Template name and subject are required.'; RETURN 1; END
     IF LEN(ISNULL(@Body, N'')) < 20 BEGIN SET @Result = 'Write the letter text (at least 20 characters).'; RETURN 1; END
     IF EXISTS (SELECT 1 FROM SchoolAcad.LetterTemplate WHERE TemplateName = @TemplateName AND LetterTemplateId <> ISNULL(@EditId, 0)) BEGIN SET @Result = 'Template name already exists.'; RETURN 1; END
+    SET @DesignJson = NULLIF(LTRIM(RTRIM(@DesignJson)), N'');
+    IF @DesignJson IS NOT NULL AND (ISJSON(@DesignJson) = 0 OR LEN(@DesignJson) > 20000) BEGIN SET @Result = 'The letter design is not valid.'; RETURN 1; END
     SET XACT_ABORT ON;
     BEGIN TRAN;
     IF @IsDefault = 1 UPDATE SchoolAcad.LetterTemplate SET IsDefault = 0 WHERE LetterType = ISNULL(@LetterType, N'JoiningLetter');
     IF ISNULL(@EditId, 0) = 0
-        INSERT INTO SchoolAcad.LetterTemplate (TemplateName, LetterType, Subject, Body, Terms, SignatoryName, SignatoryTitle, IsDefault, IsActive, CreatedUserId, LoginId)
+        INSERT INTO SchoolAcad.LetterTemplate (TemplateName, LetterType, Subject, Body, Terms, SignatoryName, SignatoryTitle, IsDefault, IsActive, DesignJson, CreatedUserId, LoginId)
         VALUES (@TemplateName, ISNULL(@LetterType, N'JoiningLetter'), LTRIM(RTRIM(@Subject)), @Body, NULLIF(@Terms, N''), NULLIF(@SignatoryName, N''), NULLIF(@SignatoryTitle, N''),
-                ISNULL(@IsDefault, 0), ISNULL(@IsActive, 1), @CreatedUserId, @LoginId);
+                ISNULL(@IsDefault, 0), ISNULL(@IsActive, 1), @DesignJson, @CreatedUserId, @LoginId);
     ELSE
         UPDATE SchoolAcad.LetterTemplate SET TemplateName = @TemplateName, Subject = LTRIM(RTRIM(@Subject)), Body = @Body, Terms = NULLIF(@Terms, N''),
             SignatoryName = NULLIF(@SignatoryName, N''), SignatoryTitle = NULLIF(@SignatoryTitle, N''), IsDefault = ISNULL(@IsDefault, 0), IsActive = ISNULL(@IsActive, 1),
-            ModifiedUserId = @CreatedUserId, ModifiedDateTime = GETDATE(), LoginId = @LoginId
+            DesignJson = ISNULL(@DesignJson, DesignJson), ModifiedUserId = @CreatedUserId, ModifiedDateTime = GETDATE(), LoginId = @LoginId
         WHERE LetterTemplateId = @EditId;
     COMMIT TRAN;
     SET @Result = 'Letter template saved.';

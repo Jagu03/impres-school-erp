@@ -3738,7 +3738,7 @@ ALTER PROCEDURE [SchoolAcad].[FetchLetterTemplate] ( @ActiveOnly BIT = 0 )
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT LetterTemplateId, TemplateName, LetterType, Subject, Body, Terms, SignatoryName, SignatoryTitle, IsDefault, IsActive, CreatedDateTime, ModifiedDateTime
+    SELECT LetterTemplateId, TemplateName, LetterType, Subject, Body, Terms, SignatoryName, SignatoryTitle, IsDefault, IsActive, DesignJson, CreatedDateTime, ModifiedDateTime
     FROM SchoolAcad.LetterTemplate WHERE (@ActiveOnly = 0 OR IsActive = 1) ORDER BY IsDefault DESC, TemplateName;
     SET NOCOUNT OFF;
 END

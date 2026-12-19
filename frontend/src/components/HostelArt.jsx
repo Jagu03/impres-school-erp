@@ -297,6 +297,14 @@ const SCREEN_TILES = {
   LEAVE_TYPE: TILE('#7c3aed', '#db2777', [...CAL, 'M9 13h4l3 3-3 3H9z', 'M11 16h.01']),
   // My Exam Seat: a desk with a chair and a pin on it
   MY_EXAM_SEAT: TILE('#2563eb', '#7c3aed', ['M3 10h18', 'M5 10v9M19 10v9', 'M9 15h6v4M9 15v4', 'M12 7.5s-2-1.7-2-3.2a2 2 0 1 1 4 0c0 1.5-2 3.2-2 3.2z']),
+  // Lesson Plan: an open book with a tick
+  LESSON_PLAN: TILE('#0d9488', '#2563eb', ['M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z', 'M12 6.5v13', 'M14.8 11.5l1.5 1.5 2.7-3']),
+  // Homework Management: a notebook with a pencil
+  HOMEWORK: TILE('#2563eb', '#7c3aed', ['M13 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5', 'M3 8h3M3 12h3M3 16h3', 'M9.5 8h6M9.5 12h3', 'M14 19.5l5.5-5.5 2 2-5.5 5.5H14z']),
+  // Homework Submission: a tray that receives a checked sheet
+  HOMEWORK_SUBMISSION: TILE('#16a34a', '#0d9488', ['M3 14h5l1.5 3h5l1.5-3h5v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M6 14V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v9', 'M9.5 8.5l1.8 1.8 3.4-3.6']),
+  // Assignment Management: a clipboard with a star
+  ASSIGNMENT: TILE('#7c3aed', '#db2777', ['M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2', 'M8 3h8v4H8z', 'M12 10.2l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.2-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z']),
   // My Fees: a card with a rupee sign
   MY_FEES: TILE('#16a34a', '#2563eb', ['M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M3 9.5h18', 'M10 11.5h5M10 13.5h5M11 11.5c2.6 0 2.6 3.5 0 3.5l2.8 2.8']),
 };

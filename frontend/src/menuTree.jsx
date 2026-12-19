@@ -17,6 +17,7 @@ export const MENU_TREE = {
     { name: 'Room Master', icon: 'room', screens: ['ROOM_TYPE', 'ROOM', 'FACILITY', 'ROOM_FACILITY'] },
     { name: 'Timetable', icon: 'clock', screens: ['PERIOD', 'TEACHER_SUBJECT', 'TIMETABLE', 'TIMETABLE_FINALIZE', 'ALT_TIMETABLE', 'SPECIAL_CLASS'] },
     { name: 'Attendance', icon: 'check', screens: ['ATTENDANCE'] },
+    { screens: ['MEDICAL_REGISTER'] },
     { name: 'Teaching', icon: 'pen', screens: ['LESSON_PLAN', 'HOMEWORK', 'HOMEWORK_SUBMISSION', 'ASSIGNMENT'] },
     { name: 'Examinations', icon: 'exam', screens: ['GRADE', 'MARK_SCHEME', 'TEST', 'TEST_SCHEDULE', 'RETEST_SCHEDULE', 'MARK_ENTRY', 'MARK_VERIFY', 'GRADE_CARD', 'EXAM_REPORTS', 'EXAM_ROOM_LAYOUT', 'EXAM_SEATING', 'EXAM_SEATING_REPORTS'] },
     { name: 'Communication', icon: 'mega', screens: ['CIRCULAR', 'ANNOUNCEMENT'] },

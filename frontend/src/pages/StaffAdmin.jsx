@@ -7,8 +7,9 @@ import { useLookups } from '../components/MasterPage.jsx';
 import Drawer from '../components/Drawer.jsx';
 import { iconFor } from '../icons.js';
 import { fmtDateTime } from '../format.js';
+import { classTone, groupByClass } from '../components/ClassBoards.jsx';
 
-const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const initials = (n = '') => String(n).replace(/\(.*?\)/g, '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const strong = (p) => p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
 const num = (v) => (v == null || v === '' ? '' : String(Number(v)));
 
@@ -171,7 +172,7 @@ export function ClassTeachers({ rights }) {
   const uses = useMemo(() => Object.values(pick).reduce((m, v) => { if (v) m[v] = (m[v] ?? 0) + 1; return m; }, {}), [pick]);
   const none = all.filter((c) => !pick[c.classSectionAllotmentId]).length;
   const inView = (c) => { const v = pick[c.classSectionAllotmentId]; return view === 'all' || (view === 'none' ? !v : view === 'assigned' ? !!v : uses[v] > 1); };
-  const list = all.filter((c) => inView(c) && (!q.trim() || c.classSectionName.toLowerCase().includes(q.trim().toLowerCase())));
+  const list = all.filter((c) => inView(c) && (!q.trim() || `${c.classSectionName} ${c.classTeacherName ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())));
   const tile = (k) => setView(view === k ? 'all' : k);   // click a tile to filter, again to show all
   async function changeYear(v) { if (!changed.length || await confirm({ title: 'Discard changes?', text: `${changed.length} unsaved change(s).`, confirmText: 'Discard', danger: true })) { setRows(null); setYear(v); } }
   async function save() {
@@ -181,7 +182,7 @@ export function ClassTeachers({ rights }) {
   }
   return (
     <div className="spw">
-      <div className="page-head"><h2>Class Teacher Assignment</h2><div className="spacer" /><input className="search" placeholder="Class, e.g. Class 4" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="page-head"><h2>Class Teacher Assignment</h2><div className="spacer" /><input className="search" placeholder="Class or teacher, e.g. Class 4" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={year} onChange={(e) => changeYear(e.target.value)} aria-label="Academic year">{years.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}</select>
         <button type="button" className="btn" onClick={() => api.get('/class-teachers/history', { params: { acadYearId: year } }).then((r) => setHistory(r.data)).catch((e) => warn(errorText(e), 'Could not load'))}>History</button></div>
       <p className="muted small">Choose one teacher in each row, then Save once. Example: for 4th Standard find “Class 4 - A” and choose the teacher.</p>
@@ -193,19 +194,55 @@ export function ClassTeachers({ rights }) {
         <button type="button" className={`hw-tile ${view === 'two' ? 'on' : ''}`} style={{ '--c': '#b7791f' }} onClick={() => tile('two')} aria-pressed={view === 'two'}><b>{all.filter((c) => uses[pick[c.classSectionAllotmentId]] > 1).length}</b><span>Teacher has two classes</span></button>
       </div>
       {view !== 'all' && <div className="tile-filter">Showing: <b>{{ assigned: 'Assigned', none: 'Not assigned', two: 'Teacher has two classes' }[view]}</b> ({list.length}) <button type="button" className="link-btn" onClick={() => setView('all')}>Show all</button></div>}
-      <div className="ct-grid">
-        {list.map((c) => { const v = pick[c.classSectionAllotmentId] ?? ''; const dirty = changed.includes(c); return (
-          <article key={c.classSectionAllotmentId} className={`ct-card ${v ? '' : 'none'} ${dirty ? 'dirty' : ''}`}>
-            <div className="ct-head"><b>{c.classSectionName}</b><span className="muted small">{c.strength} student{c.strength === 1 ? '' : 's'}</span></div>
-            <select value={v} disabled={!rights.canEdit} aria-label={`Class teacher of ${c.classSectionName}`} onChange={(e) => setPick({ ...pick, [c.classSectionAllotmentId]: e.target.value })}>
-              <option value="">— None —</option>
-              {v && !teachers.some((t) => String(t.id) === String(v)) && <option value={v}>{c.classTeacherName} (inactive)</option>}
-              {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-            <div className="small">{!v ? <span className="tag bad">Not assigned</span> : uses[v] > 1 ? <span className="tag warn">also another class</span> : <span className="tag ok">Assigned</span>}{dirty && <span className="muted"> was {c.classTeacherName || 'none'}</span>}</div>
-          </article>); })}
-        {rows && list.length === 0 && <div className="card mp-empty"><b>{!all.length ? 'No class-sections in this year' : view === 'none' ? '✅ Every class has a class teacher' : view === 'two' ? '✅ No teacher has two classes' : 'No class here'}</b></div>}
-      </div>
+      {/* one row per class (its own colour), a card per section: section letter, students, teacher picker, status */}
+      {groupByClass(list).map((g) => {
+        const done = g.items.filter((c) => pick[c.classSectionAllotmentId]).length;
+        return (
+          <section key={g.name} className="cb-class" style={{ '--ct': classTone(g.name) }}>
+            <header className="cb-class-head">
+              <span className="cb-class-dot" aria-hidden="true" />
+              <b>{g.name}</b>
+              <span className="muted small">{done} of {g.items.length} section{g.items.length === 1 ? '' : 's'} have a class teacher</span>
+              <span className="cb-class-prog" aria-hidden="true"><i style={{ width: `${g.items.length ? (done * 100) / g.items.length : 0}%` }} /></span>
+            </header>
+            <div className="cb-grid">
+              {g.items.map((c) => {
+                const v = pick[c.classSectionAllotmentId] ?? '';
+                const dirty = changed.includes(c);
+                const name = v ? (teachers.find((t) => String(t.id) === String(v))?.name ?? c.classTeacherName) : '';
+                const others = v && uses[v] > 1 ? all.filter((x) => x !== c && String(pick[x.classSectionAllotmentId] ?? '') === String(v)).map((x) => x.classSectionName) : [];
+                return (
+                  <article key={c.classSectionAllotmentId} className={`cb-card ct2 ${v ? '' : 'none'} ${dirty ? 'dirty' : ''} ${others.length ? 'two' : ''}`}>
+                    <div className="cb-card-top">
+                      <span className="cb-sec" aria-hidden="true">{c.sectionName}</span>
+                      <div className="cb-card-title"><b>{c.classSectionName}</b><span className="muted small">🎒 {c.strength} student{c.strength === 1 ? '' : 's'}</span></div>
+                      {!v ? <span className="tag bad">Not assigned</span> : others.length ? <span className="tag warn">Two classes</span> : <span className="tag ok">Assigned</span>}
+                    </div>
+                    <label className={`cb-teacher pick ${v ? '' : 'none'}`}>
+                      <span className="cb-av" aria-hidden="true">{v ? initials(name) : '?'}</span>
+                      <span className="cb-pick">
+                        <small>Class teacher</small>
+                        <select value={v} disabled={!rights.canEdit} aria-label={`Class teacher of ${c.classSectionName}`} onChange={(e) => setPick({ ...pick, [c.classSectionAllotmentId]: e.target.value })}>
+                          <option value="">— Choose a teacher —</option>
+                          {v && !teachers.some((t) => String(t.id) === String(v)) && <option value={v}>{c.classTeacherName} (inactive)</option>}
+                          {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </select>
+                      </span>
+                    </label>
+                    {(others.length > 0 || dirty) && (
+                      <div className="cb-note small">
+                        {others.length > 0 && <span>⚠️ Also class teacher of <b>{others.join(', ')}</b></span>}
+                        {dirty && <span className="muted">✎ Was {c.classTeacherName || 'none'} · not saved yet</span>}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
+      {rows && list.length === 0 && <div className="card mp-empty"><b>{!all.length ? 'No class-sections in this year' : view === 'none' ? '✅ Every class has a class teacher' : view === 'two' ? '✅ No teacher has two classes' : 'No class here'}</b></div>}
       {changed.length > 0 && <div className="se-savebar"><span><b>{changed.length}</b> change{changed.length > 1 ? 's' : ''}</span><div className="spacer" /><button type="button" className="btn" onClick={load}>Undo</button><button type="button" className="btn primary" disabled={busy} onClick={save}>Save class teachers</button></div>}
       {history && <Drawer kicker="Class Teacher Assignment" title="History" onClose={() => setHistory(null)} footer={<><div className="spacer" /><button type="button" className="btn primary" onClick={() => setHistory(null)}>Close</button></>}>
         <ul className="sg-audits">{history.map((h) => <li key={h.classTeacherHistoryId} className="sg-audit"><b>{h.classSectionName}</b>: {h.oldName || 'none'} → <b>{h.newName || 'none'}</b><div className="muted small">{h.changedByName} · {fmtDateTime(h.changedDateTime)}</div></li>)}</ul>

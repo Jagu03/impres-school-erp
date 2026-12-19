@@ -7,7 +7,8 @@ import { HostelBanner } from '../components/HostelArt.jsx';
 import { EditBtn } from '../components/ui.jsx';
 import { useSchoolProfile } from '../components/schoolProfile.jsx';
 import { downloadBytes } from '../components/letterPdf.js';
-import { BLOCKS, DEFAULT_DESIGN, PAGE, buildDesignedCertificatePdf, fillText, withDefaults } from '../components/designCertPdf.js';
+import { BLOCKS, DEFAULT_DESIGN, PAGE, buildDesignedCertificatePdf, fillText, isScript, withDefaults } from '../components/designCertPdf.js';
+import { FONTS, PAPERS, fontCss, paperLabel } from '../components/pdfFonts.js';
 import { fmtDate, isoDate } from '../format.js';
 
 /*
@@ -74,7 +75,8 @@ export function CertPreview({ cert, design, letterhead, values, highlight = true
   const slots = [...(d.seal ? ['__seal'] : []), ...d.signatures];
   return (
     <div className="cd-scale" ref={box} style={{ height: H * scale }}>
-      <div className={`cd-page b-${d.border} f-${d.font}`} style={{ width: W, height: H, transform: `scale(${scale})`, '--acc': d.accent }}>
+      <div className={`cd-page b-${d.border} f-${d.font}`} style={{ width: W, height: H, transform: `scale(${scale})`, '--acc': d.accent, fontFamily: fontCss(d.font) }}>
+        <span className="cd-paper">{paperLabel(d.paper)}</span>
         {d.border === 'classic' && <><i className="cd-c tl" /><i className="cd-c tr" /><i className="cd-c bl" /><i className="cd-c br" /></>}
         {d.watermark && letterhead?.schoolName && <div className="cd-wm" style={{ transform: `translate(-50%,-50%) rotate(${-(Math.atan2(H, W) * 180) / Math.PI}deg)` }}>{String(letterhead.schoolName).toUpperCase()}</div>}
         <div className="cd-flow">
@@ -82,12 +84,15 @@ export function CertPreview({ cert, design, letterhead, values, highlight = true
             if (b === 'letterhead') return (
               <div key={b} className="cd-lh">
                 {letterhead?.logoData && <img src={letterhead.logoData} alt="" />}
-                <b>{String(letterhead?.schoolName ?? 'School name').toUpperCase()}</b>
+                <b style={{ fontFamily: fontCss(d.font) }}>{String(letterhead?.schoolName ?? 'School name').toUpperCase()}</b>
                 {letterhead?.address && <span>{letterhead.address}</span>}
                 {(letterhead?.phone || letterhead?.email) && <span>{[letterhead.phone, letterhead.email].filter(Boolean).join('  |  ')}</span>}
               </div>);
             if (b === 'numberDate') return <div key={b} className="cd-nd"><span>No: {cert.certificateNo ?? '—'}</span><span>Date: {fmtDate(cert.issueDate)}</span></div>;
-            if (b === 'title') return <div key={b} className={`cd-title t-${d.titleStyle}`} style={{ fontSize: d.titleSize }}><span><Rich text={fill(String(cert.title ?? '').toUpperCase())} /></span></div>;
+            if (b === 'title') {
+              const tk = d.titleFont || d.font; const script = isScript(tk);
+              return <div key={b} className={`cd-title t-${d.titleStyle} ${script ? 'script' : ''}`} style={{ fontSize: d.titleSize * (script ? 1.35 : 1), fontFamily: fontCss(tk) }}><span><Rich text={fill(script ? String(cert.title ?? '') : String(cert.title ?? '').toUpperCase())} /></span></div>;
+            }
             if (b === 'subtitle') return d.subtitle?.trim() ? <div key={b} className="cd-sub">{d.subtitle}</div> : null;
             if (b === 'body') return (
               <div key={b} className="cd-body" style={{ fontSize: d.bodySize, lineHeight: d.lineGap, textAlign: d.align }}>
@@ -292,7 +297,16 @@ function Editor({ tpl, catalog, letterhead, canSave, onBack, onSaved }) {
           <div className="cd-opt"><span>Page</span><div className="segmented">{[['portrait', '▯ Portrait'], ['landscape', '▭ Landscape']].map(([k, l]) => <button key={k} type="button" className={d.orientation === k ? 'on' : ''} onClick={() => setD({ orientation: k })}>{l}</button>)}</div></div>
           <div className="cd-opt"><span>Border</span><div className="cd-pills">{BORDERS.map(([k, l]) => <button key={k} type="button" className={`cd-pill bd-${k} ${d.border === k ? 'on' : ''}`} onClick={() => setD({ border: k })}><i />{l}</button>)}</div></div>
           <div className="cd-opt"><span>Colour</span><div className="cd-sw">{SWATCHES.map((c) => <button key={c} type="button" aria-label={c} className={d.accent === c ? 'on' : ''} style={{ background: c }} onClick={() => setD({ accent: c })} />)}<input type="color" value={d.accent} onChange={(e) => setD({ accent: e.target.value })} aria-label="Other colour" /></div></div>
-          <div className="cd-opt"><span>Font</span><div className="segmented">{[['serif', 'Classic serif'], ['sans', 'Modern sans']].map(([k, l]) => <button key={k} type="button" className={d.font === k ? 'on' : ''} onClick={() => setD({ font: k })}>{l}</button>)}</div></div>
+          <div className="cd-opt"><span>Paper size</span><div className="segmented">{PAPERS.map(([k, l, mm]) => <button key={k} type="button" title={mm} className={(d.paper || 'A4') === k ? 'on' : ''} onClick={() => setD({ paper: k })}>{l}</button>)}</div><small className="muted">{paperLabel(d.paper)}</small></div>
+          <label className="cd-field">Font name
+            <select value={d.font} onChange={(e) => setD({ font: e.target.value })} style={{ fontFamily: fontCss(d.font) }}>
+              {FONTS.filter((x) => !x.script).map((x) => <option key={x.key} value={x.key} style={{ fontFamily: x.css }}>{x.name}</option>)}
+            </select></label>
+          <label className="cd-field">Title font
+            <select value={d.titleFont || ''} onChange={(e) => setD({ titleFont: e.target.value })} style={{ fontFamily: fontCss(d.titleFont || d.font) }}>
+              <option value="">Same as the text</option>
+              {FONTS.map((x) => <option key={x.key} value={x.key} style={{ fontFamily: x.css }}>{x.name}</option>)}
+            </select></label>
           <div className="cd-opt"><span>Title style</span><div className="segmented">{TITLES.map(([k, l]) => <button key={k} type="button" className={d.titleStyle === k ? 'on' : ''} onClick={() => setD({ titleStyle: k })}>{l}</button>)}</div></div>
           <label className="cd-range">Title size <b>{d.titleSize}</b><input type="range" min={16} max={34} value={d.titleSize} onChange={(e) => setD({ titleSize: Number(e.target.value) })} /></label>
           <label className="cd-range">Text size <b>{d.bodySize}</b><input type="range" min={10} max={17} step={0.5} value={d.bodySize} onChange={(e) => setD({ bodySize: Number(e.target.value) })} /></label>

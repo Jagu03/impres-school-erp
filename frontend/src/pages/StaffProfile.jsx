@@ -6,7 +6,7 @@ import { Flash, confirm, toast, warn } from '../components/alerts.jsx';
 import { useLookups } from '../components/MasterPage.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import Drawer from '../components/Drawer.jsx';
-import { AuthImg, photoUrl } from '../components/photo.jsx';
+import { AuthImg, PhotoBox, photoUrl } from '../components/photo.jsx';
 import { useSchoolProfile } from '../components/schoolProfile.jsx';
 import { buildJoiningLetterPdf, downloadBytes, fill, letterValues } from '../components/letterPdf.js';
 import { BalanceTiles } from './Leave.jsx';
@@ -42,7 +42,8 @@ async function openFile(id) {
  * the joining letter (PDF from a template). Teachers see their own profile only.
  */
 export default function StaffProfile({ rights }) {
-  const { session } = useAuth();
+  const { session, rights: rightsOf } = useAuth();
+  const canPhoto = !!rightsOf?.('STAFF')?.canEdit;   // the photo upload needs Staff Details edit right
   const isTeacher = session.user.role === 'Teacher';
   const staffList = useLookups(isTeacher ? [] : ['staff'])['staff'] ?? [];
   const school = useSchoolProfile();
@@ -142,7 +143,7 @@ export default function StaffProfile({ rights }) {
       {!p && !error && <div className="muted">Loading…</div>}
       {p && <>
         <section className="card spf-hero">
-          <AuthImg url={photoUrl('staff', p.staffId, p.photoPath)} alt={p.staffName} className="spf-photo" fallback={<span className={`spf-photo av ${p.gender === 'Female' ? 'f' : ''}`}>{initials(p.staffName)}</span>} />
+          {canPhoto ? <div className="spf-photo-edit"><PhotoBox kind="staff" id={p.staffId} photoPath={p.photoPath} name={p.staffName} canEdit onChange={() => load()} size={96} /></div> : <AuthImg url={photoUrl('staff', p.staffId, p.photoPath)} alt={p.staffName} className="spf-photo" fallback={<span className={`spf-photo av ${p.gender === 'Female' ? 'f' : ''}`}>{initials(p.staffName)}</span>} />}
           <div className="spf-id">
             <h3>{p.staffName} {!p.isActive && <span className="tag bad">relieved</span>}</h3>
             <div className="muted">{[p.designation, p.department, p.staffType].filter(Boolean).join(' · ')}</div>

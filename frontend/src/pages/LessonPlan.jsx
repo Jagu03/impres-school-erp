@@ -3,6 +3,8 @@ import { api, errorText } from '../api.js';
 import { Flash, confirm, ask, warn } from '../components/alerts.jsx';
 import { GridTable, TypeBadge, useGrid, EditBtn, DeleteBtn } from '../components/ui.jsx';
 import { DateInput } from '../components/inputs.jsx';
+import Drawer from '../components/Drawer.jsx';
+import { MoreBar, TeachHero } from '../components/TeachUI.jsx';
 import { fmtDate } from '../format.js';
 
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -42,6 +44,10 @@ export default function LessonPlan({ rights }) {
   const [view, setView] = useState(() => { try { return localStorage.getItem('lp-view') || 'board'; } catch { return 'board'; } });
   const [form, setForm] = useState(null);
   const [open, setOpen] = useState(null);       // plan shown in the detail panel
+  const [cls, setCls] = useState('');
+  const [subject, setSubject] = useState('');
+  const [q, setQ] = useState('');
+  const [perCol, setPerCol] = useState(8);       // cards shown in a board column
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -66,12 +72,17 @@ export default function LessonPlan({ rights }) {
   }, [opts]);
   const teachers = useMemo(() => [...new Map(opts.allotments.map((a) => [a.staffId, a.staffName])).entries()], [opts]);
 
+  const classes = useMemo(() => [...new Set(rows.map((p) => p.className))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [rows]);
+  const subjects = useMemo(() => [...new Set(rows.map((p) => p.subjectName))].sort(), [rows]);
+  const base = useMemo(() => rows.filter((p) => (!cls || p.className === cls) && (!subject || p.subjectName === subject)
+    && (!q || [p.topicTitle, p.unitName, p.teacherName].some((x) => String(x ?? '').toLowerCase().includes(q.toLowerCase())))), [rows, cls, subject, q]);
+  useEffect(() => setPerCol(8), [status, cls, subject, q, teacher]);
   const counts = useMemo(() => {
-    const c = { all: rows.length, Overdue: rows.filter((p) => p.isOverdue).length };
-    STATUSES.forEach((s) => { c[s] = rows.filter((p) => p.planStatus === s).length; });
+    const c = { all: base.length, Overdue: base.filter((p) => p.isOverdue).length };
+    STATUSES.forEach((s) => { c[s] = base.filter((p) => p.planStatus === s).length; });
     return c;
-  }, [rows]);
-  const shown = useMemo(() => rows.filter((p) => !status || (status === 'Overdue' ? p.isOverdue : p.planStatus === status)), [rows, status]);
+  }, [base]);
+  const shown = useMemo(() => base.filter((p) => !status || (status === 'Overdue' ? p.isOverdue : p.planStatus === status)), [base, status]);
 
   const columns = useMemo(() => [
     { key: 'topic', label: 'Topic', text: (p) => [p.topicTitle, p.unitName].filter(Boolean).join(' · '),
@@ -96,7 +107,6 @@ export default function LessonPlan({ rights }) {
     setOpen(null);
     const blank = Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v ?? '']));
     setForm({ ...empty(), ...blank, pair: `${p.teacherStaffId}|${p.classId}|${p.subjectId}` });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function save(e) {
@@ -199,25 +209,30 @@ export default function LessonPlan({ rights }) {
 
   return (
     <div className="lp">
-      <div className="page-head">
-        <h2>Lesson Plan / Notes of Lessons</h2>
-        <div className="spacer" />
+      <TeachHero code="LESSON_PLAN" tone="teal" title="Lesson Plan / Notes of Lessons"
+        text={`Write the plan as a Draft, then Submit it. ${opts.canApprove ? 'You can approve or reject submitted plans.' : 'A reviewer approves or rejects it.'} After teaching the topic, mark the approved plan Completed.`}
+        stats={[['plans', rows.length], ['taught', `${rows.length ? Math.round((rows.filter((p) => p.planStatus === 'Completed').length * 100) / rows.length) : 0}%`]]}>
+        {rights.canAdd && !form && pairs.length > 0 && <button type="button" className="btn primary" onClick={() => { clear(); setOpen(null); setForm(empty()); }}>+ New plan</button>}
+      </TeachHero>
+      {opts.canApprove && counts.Submitted > 0 && status !== 'Submitted' && (
+        <div className="tu-todo"><span>📋 <b>{counts.Submitted}</b> plan{counts.Submitted > 1 ? 's are' : ' is'} waiting for review.</span><button type="button" className="btn small" onClick={() => setStatus('Submitted')}>Review now</button></div>
+      )}
+      <div className="hw-toolbar">
         {!opts.isTeacher && (
           <select value={teacher} onChange={(e) => setTeacher(e.target.value)} aria-label="Teacher">
             <option value="">All teachers</option>
             {teachers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         )}
+        <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Class"><option value="">All classes</option>{classes.map((c) => <option key={c}>{c}</option>)}</select>
+        <select value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject"><option value="">All subjects</option>{subjects.map((s) => <option key={s}>{s}</option>)}</select>
+        <input className="search" placeholder="Search topic, unit or teacher…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search lesson plans" />
+        <div className="spacer" />
         <div className="segmented" role="group" aria-label="View">
           <button type="button" className={view === 'board' ? 'on' : ''} onClick={() => setView('board')}>Board</button>
           <button type="button" className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>List</button>
         </div>
-        {rights.canAdd && !form && pairs.length > 0 && <button className="btn primary" onClick={() => { clear(); setOpen(null); setForm(empty()); }}>+ New plan</button>}
       </div>
-      <p className="muted small">
-        Write the plan as a Draft, then Submit it. {opts.canApprove ? 'You can approve or reject submitted plans.' : 'A reviewer approves or rejects it.'}
-        {' '}After teaching the topic, mark the approved plan Completed.
-      </p>
       {pairs.length === 0 && opts.isTeacher && (
         <div className="alert info">You have no subjects allotted this year. Ask the admin to add you in Teacher-Subject Allotment.</div>
       )}
@@ -234,21 +249,23 @@ export default function LessonPlan({ rights }) {
       </div>
 
       {form && (
-        <form className="card form lp-form" onSubmit={save} noValidate>
-          <div className="hw-form-head">
-            <h3 style={{ margin: 0 }}>{form.lessonPlanId ? 'Edit lesson plan' : 'New lesson plan'}</h3>
-            {form.planStatus && <TypeBadge name={form.planStatus} />}
-          </div>
+        <Drawer wide kicker="Lesson Plan" title={form.lessonPlanId ? 'Edit lesson plan' : 'New lesson plan'} onClose={() => setForm(null)} onSubmit={save}
+          footer={<>
+            <button className="btn primary">Save as draft</button>
+            <button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button>
+            <span className="muted small">Saved plans stay as Draft until you press Submit.</span>
+          </>}>
+          {form.planStatus && <div className="tu-tags"><TypeBadge name={form.planStatus} /></div>}
           {form.planStatus === 'Rejected' && form.reviewRemarks && <div className="alert error">Rejected: {form.reviewRemarks}</div>}
-          <div className="hw-form-grid">
+          <div className="hw-form-grid lp-form">
             <div className="hw-form-main">
               <div className="lp-sec">1 · Topic</div>
               <div className="form-grid">
                 <label>Unit<input maxLength={100} value={form.unitName} onChange={(e) => set('unitName', e.target.value)} placeholder="e.g. Unit 3 – Numbers" /></label>
-                <label>Topic <span className="req">*</span><input required maxLength={200} value={form.topicTitle} onChange={(e) => set('topicTitle', e.target.value)} placeholder="e.g. Place value of 4-digit numbers" /></label>
+                <label><span className="field-label">Topic <span className="req">*</span></span><input required maxLength={200} value={form.topicTitle} onChange={(e) => set('topicTitle', e.target.value)} placeholder="e.g. Place value of 4-digit numbers" /></label>
               </div>
               <div className="lp-sec">2 · What students will learn</div>
-              <label>Learning objectives <span className="req">*</span>
+              <label><span className="field-label">Learning objectives <span className="req">*</span></span>
                 <textarea rows={4} maxLength={2000} value={form.objectives} onChange={(e) => set('objectives', e.target.value)}
                   placeholder={'One per line, e.g.\n• Read and write 4-digit numbers\n• Find the place value of a digit'} />
                 <span className="lp-count">{form.objectives.length}/2000</span>
@@ -274,14 +291,14 @@ export default function LessonPlan({ rights }) {
               </div>
             </div>
             <div className="hw-form-side">
-              <label>Class and subject <span className="req">*</span>
+              <label><span className="field-label">Class and subject <span className="req">*</span></span>
                 <select required value={form.pair} onChange={(e) => set('pair', e.target.value)}>
                   <option value="">— Select —</option>
                   {pairs.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
                 </select>
               </label>
-              <label>Planned start <span className="req">*</span><DateInput required value={form.plannedStartDate} onChange={(e) => set('plannedStartDate', e.target.value)} /></label>
-              <label>Planned end <span className="req">*</span><DateInput required value={form.plannedEndDate} onChange={(e) => set('plannedEndDate', e.target.value)} /></label>
+              <label><span className="field-label">Planned start <span className="req">*</span></span><DateInput required value={form.plannedStartDate} onChange={(e) => set('plannedStartDate', e.target.value)} /></label>
+              <label><span className="field-label">Planned end <span className="req">*</span></span><DateInput required value={form.plannedEndDate} onChange={(e) => set('plannedEndDate', e.target.value)} /></label>
               {days_ != null && (days_ > 0
                 ? <div className="lp-span">{days_} day{days_ > 1 ? 's' : ''} planned</div>
                 : <div className="lp-span bad">End date is before the start date</div>)}
@@ -289,25 +306,13 @@ export default function LessonPlan({ rights }) {
               <label>Remarks<textarea rows={2} maxLength={1000} value={form.remarks} onChange={(e) => set('remarks', e.target.value)} /></label>
             </div>
           </div>
-          <div className="actions">
-            <button className="btn primary">Save as draft</button>
-            <button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button>
-            <span className="muted small">Saved plans stay as Draft until you press Submit.</span>
-          </div>
-        </form>
+        </Drawer>
       )}
 
       {open && (
-        <div className="card lp-detail" style={{ '--lc': colorFor(open.subjectName) }}>
-          <div className="lp-detail-head">
-            <div>
-              <span className="lp-subj">{open.subjectName}</span> <span className="muted small">{open.className}{!opts.isTeacher && ` · ${open.teacherName}`}</span>
-              <h3>{open.topicTitle}</h3>
-              {open.unitName && <div className="muted small">{open.unitName}</div>}
-            </div>
-            <div className="spacer" />
-            <button type="button" className="btn" onClick={() => setOpen(null)}>Close</button>
-          </div>
+        <Drawer kicker={`${open.className} · ${open.subjectName}`} title={open.topicTitle} onClose={() => setOpen(null)}
+          footer={<><div className="lp-card-actions tu-foot">{actions(open)}</div><span className="spacer" /><button type="button" className="btn" onClick={() => setOpen(null)}>Close</button></>}>
+          <div className="muted small">{[open.unitName, !opts.isTeacher && open.teacherName].filter(Boolean).join(' · ')}</div>
           <Stepper status={open.planStatus} />
           <div className="lp-detail-dates">
             <span>Planned <b>{fmtDate(open.plannedStartDate)}{open.plannedEndDate !== open.plannedStartDate && ` → ${fmtDate(open.plannedEndDate)}`}</b></span>
@@ -316,8 +321,7 @@ export default function LessonPlan({ rights }) {
           <dl className="lp-dl">
             {details(open).map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
           </dl>
-          <div className="lp-card-actions">{actions(open)}</div>
-        </div>
+        </Drawer>
       )}
 
       {view === 'board' ? (
@@ -327,7 +331,8 @@ export default function LessonPlan({ rights }) {
             return (
               <section key={s} className={`lp-col st-${s.toLowerCase()}`}>
                 <header><TypeBadge name={s} /><span className="chip-n">{list.length}</span></header>
-                {list.map((p) => <Card key={p.lessonPlanId} p={p} />)}
+                {list.slice(0, perCol).map((p) => <Card key={p.lessonPlanId} p={p} />)}
+                <MoreBar shown={perCol} total={list.length} onMore={() => setPerCol((n) => n + 12)} what="plans" />
                 {list.length === 0 && <div className="lp-col-empty muted small">{loaded ? 'Nothing here' : 'Loading…'}</div>}
               </section>
             );
