@@ -53,7 +53,7 @@ const ICONS = {
 };
 export function Icon({ name, color }) {
   return (
-    <span className="tw:inline-flex tw:items-center tw:justify-center tw:w-10 tw:h-10 tw:rounded-lg tw:shrink-0"
+    <span className="dash-ico tw:inline-flex tw:items-center tw:justify-center tw:w-10 tw:h-10 tw:rounded-lg tw:shrink-0"
       style={{ background: `${color}1a`, color }}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d={ICONS[name]} />

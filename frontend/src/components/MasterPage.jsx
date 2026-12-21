@@ -168,7 +168,13 @@ function RecordCard({ row, fields, lookups, config, canEdit, onEdit, onDelete })
   return (
     <article className={`mp-card ${off ? 'off' : ''}`} style={{ '--mc': accent }}>
       <div className="mp-card-head">
-        <span className="mp-mono" aria-hidden="true">{iconFor(cardName(row, title)) ?? (title.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '•')}</span>
+        {(() => {
+          // Icon for the name, else two letters ("Class 1" → CL). Titles that start with a number (an academic year
+          // like 2027-28) get no badge: their first two characters ("20") mean nothing.
+          const ico = iconFor(cardName(row, title));
+          if (ico == null && /^\d/.test(String(title).trim())) return null;
+          return <span className="mp-mono" aria-hidden="true">{ico ?? (title.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '•')}</span>;
+        })()}
         <div className="mp-card-title">
           <b title={title}>{title}</b>
           <div className="mp-badges">

@@ -109,11 +109,10 @@ function MyAttendance() {
   );
 }
 
-const QUICK = [['Present', '✅', 'Present'], ['Absent', '❌', 'Absent'], ['Half Day', '🌗', 'Half day'], ['Leave', '🏖️', 'Leave'], ['On Duty', '🚗', 'On duty']];
-const COLOR = { Present: '#1f8a4c', 'Half Day': '#c2410c', Absent: '#c4372f', Leave: '#b7791f', 'On Duty': '#7e22ce', '': '#94a3b8' };
+const QUICK = [['Present', 'Present', 'ok', 'P'], ['Absent', 'Absent', 'bad', 'A'], ['Half Day', 'Half day', 'info', 'H'], ['Leave', 'Leave', 'warn', 'L'], ['On Duty', 'On duty', 'duty', 'OD']];
 const shiftDay = (iso, k) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + k); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
-/** Daily register: one card per staff member with one-tap status; only the changed cards are saved. */
+/** Daily register: one row per staff member with one-tap status; only the changed rows are saved. */
 function DailyRegister({ canEdit }) {
   const [date, setDate] = useState(isoDate());
   const [data, setData] = useState(null);
@@ -122,7 +121,6 @@ function DailyRegister({ canEdit }) {
   const [q, setQ] = useState('');
   const [show, setShow] = useState('');
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(null);
   const [ticked, setTicked] = useState(() => new Set());
   const [showBulk, setShowBulk] = useState(false);
   const [scans, setScans] = useState(new Map());       // staffId -> last accepted QR scan of the day
@@ -184,7 +182,7 @@ function DailyRegister({ canEdit }) {
   const bulkApply = ({ status: st, remark, inTime, outTime }) => {
     const works = ['Present', 'Half Day'].includes(st);
     setEdit((x) => Object.fromEntries(Object.entries(x).map(([id, e]) => [id, ticked.has(Number(id)) ? { ...e, Status: st, CheckInTime: works ? inTime : '', CheckOutTime: works ? outTime : '', Remarks: remark || e.Remarks } : e])));
-    return `${ticked.size} staff marked ${st}. Press Save attendance to keep it.`;
+    return `${ticked.size} staff marked ${st}. Press Save to keep it.`;
   };
   const bulkRange = async ({ status: st, remark, inTime, outTime, dates }) => {
     const done = [], skipped = [];
@@ -202,49 +200,102 @@ function DailyRegister({ canEdit }) {
     return { done, skipped };
   };
 
+  const lateN = all.filter((s) => late(s.staffId)).length;
+  const marked = all.length - count('');
+  const tile = (k) => setShow(show === k ? '' : k);
+
   return (
     <>
-      <ol className="satt-how small"><li><b>1</b> Choose the day</li><li><b>2</b> Tap <b className="k">Everyone present</b></li><li><b>3</b> Change only those who are not</li><li><b>4</b> Save</li></ol>
-      <div className="card satt-bar">
-        <div className="satt-date"><button type="button" className="btn small" onClick={() => go(shiftDay(date, -1))} aria-label="Previous day">‹</button>
-          <DateInput value={date} max={isoDate()} onChange={(e) => e.target.value && go(e.target.value)} />
-          <button type="button" className="btn small" disabled={date >= isoDate()} onClick={() => go(shiftDay(date, 1))} aria-label="Next day">›</button>
-          {date !== isoDate() && <button type="button" className="btn small link" onClick={() => go(isoDate())}>Today</button>}</div>
-        <div className="spacer" />
-        {canEdit && <button type="button" className="btn primary satt-all" disabled={!data || !count('')} onClick={allPresent}>✅ Everyone present{data && count('') ? ` (${count('')} left)` : ''}</button>}
-      </div>
+      <section className="hsa-summary">
+        <div className="dra-line">
+          <div className="hsa-date">
+            <button type="button" className="btn" onClick={() => go(shiftDay(date, -1))} aria-label="Previous day">‹</button>
+            <DateInput value={date} max={isoDate()} onChange={(e) => e.target.value && go(e.target.value)} />
+            <button type="button" className="btn" disabled={date >= isoDate()} onClick={() => go(shiftDay(date, 1))} aria-label="Next day">›</button>
+            {date !== isoDate() && <button type="button" className="btn" onClick={() => go(isoDate())}>Today</button>}
+          </div>
+          <div className="hsa-progress">
+            <div>{data ? <><b>{marked}</b> of <b>{all.length}</b> staff marked</> : 'Loading…'}</div>
+            <div className="hsa-bar"><i style={{ width: `${all.length ? (marked * 100) / all.length : 0}%` }} /></div>
+          </div>
+        </div>
+        <div className="hsa-cards six">
+          {[...QUICK, ['none', 'Not marked', 'none', '']].map(([k, label, tone]) => (
+            <button key={k} type="button" className={`hsa-card t-${tone} ${show === k ? 'on' : ''}`} onClick={() => tile(k)} aria-pressed={show === k} title={`Show only: ${label}`}>
+              <b>{data ? count(k === 'none' ? '' : k) : '–'}</b><span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
       {(holiday || sunday) && <div className="alert info">{fmtDate(date)} is {holiday ? `a holiday (${holiday.eventTitle})` : 'a Sunday'}.</div>}
-      {data && <div className="satt-prog"><div className="satt-track"><i style={{ width: `${all.length ? ((all.length - count('')) * 100) / all.length : 0}%` }} /></div><b>{all.length - count('')} of {all.length} marked</b></div>}
-      {data && <div className="hw-toolbar satt-filter"><div className="hw-chips">
-        {[['', '👥 All', all.length], ['none', '⏳ Not marked', count('')], ['Present', '✅ Present', count('Present')], ['Absent', '❌ Absent', count('Absent')], ['Half Day', '🌗 Half day', count('Half Day')], ['Leave', '🏖️ Leave', count('Leave')], ['On Duty', '🚗 On duty', count('On Duty')], ['late', '⏰ Late', all.filter((s) => late(s.staffId)).length]]
-          .map(([k, l, n]) => <button key={l} type="button" className={`chip ${show === k ? 'on' : ''}`} onClick={() => setShow(k)}>{l} <span className="chip-n">{n}</span></button>)}</div>
-        <div className="spacer" /><input className="search" placeholder="🔍 Search staff…" value={q} onChange={(e) => setQ(e.target.value)} />
-        {canEdit && <button type="button" className={`btn ${showBulk ? 'primary' : ''}`} onClick={() => { setShowBulk(!showBulk); if (showBulk) setTicked(new Set()); }} aria-pressed={showBulk}>☑ Bulk attendance</button>}</div>}
+
+      <div className="hsa-tools">
+        <input className="search" placeholder="Search name, code or designation" value={q} onChange={(e) => setQ(e.target.value)} />
+        {(lateN > 0 || show === 'late') && <button type="button" className={`chip ${show === 'late' ? 'on' : ''}`} onClick={() => tile('late')} aria-pressed={show === 'late'}>Came late ({lateN})</button>}
+        {show && <button type="button" className="btn small" onClick={() => setShow('')}>Show everyone</button>}
+        <div className="spacer" />
+        {data && <span className="muted small">School hours {data.setting.startTime} – {data.setting.endTime} · late after {data.setting.lateGraceMinutes} min</span>}
+        {canEdit && data && <button type="button" className={`btn small ${showBulk ? 'primary' : ''}`} onClick={() => { setShowBulk(!showBulk); if (showBulk) setTicked(new Set()); }} aria-pressed={showBulk}>Select many</button>}
+      </div>
       {canEdit && showBulk && data && (
         <BulkAttendance noun="staff member" ticked={ticked.size} total={all.length} times defaultIn={data.setting.startTime} skipSundaysDefault
           statuses={[['Present', 'Present', 'P', 'ok'], ['Absent', 'Absent', 'A', 'bad'], ['Half Day', 'Half day', 'H', 'info'], ['Leave', 'Leave', 'L', 'warn'], ['On Duty', 'On duty', 'OD', 'info']]}
           onTickAll={() => tick(list.map((s) => s.staffId), true)} onClear={() => setTicked(new Set())} onApply={bulkApply} onRange={bulkRange} />
       )}
-      <div className="satt-list">
-        {list.map((s) => { const e = edit[s.staffId] ?? {}; const x = by.get(s.staffId); const off = !canEdit; const noTime = off || ['Absent', 'Leave'].includes(e.Status); const isOpen = open === s.staffId; return (
-          <article key={s.staffId} className={`satt-row ${isCh(s.staffId) ? 'dirty' : ''} ${ticked.has(s.staffId) ? 'ticked' : ''}`} style={{ '--sc': COLOR[e.Status ?? ''] }}>
-            <div className="satt-main">
-              {canEdit && showBulk && <input type="checkbox" className="bk-box" checked={ticked.has(s.staffId)} onChange={(v) => tick([s.staffId], v.target.checked)} aria-label={`Tick ${s.staffName}`} />}
-              <span className={`se-av ${s.gender === 'Female' ? 'f' : ''}`}>{initials(s.staffName)}</span>
-              <div className="ad-who"><b>{s.staffName}</b><span className="muted small">{s.designation ?? s.staffType}{scans.get(s.staffId) ? '' : x?.source === 'Self' ? ' · checked in by self' : ''}{e.leave && e.Status === 'Leave' ? ` · ${e.Remarks}` : ''}</span>
-                {scans.get(s.staffId) && <span className="satt-qr small" title={`Last QR scan ${String(scans.get(s.staffId).scanTime).slice(11, 16)}`}>📱 QR {scans.get(s.staffId).action === 'Out' ? 'check-out' : 'check-in'}{scans.get(s.staffId).distanceM != null ? ` · ${scans.get(s.staffId).distanceM} m from school` : ''}</span>}</div>
-              <div className="satt-quick" role="group" aria-label={`Attendance of ${s.staffName}`}>{QUICK.map(([st, ic, l]) => <button key={st} type="button" disabled={off} aria-pressed={e.Status === st} className={e.Status === st ? 'on' : ''} style={{ '--sc': COLOR[st] }} onClick={() => status(s.staffId, st)}><span aria-hidden="true">{ic}</span>{l}</button>)}</div>
-              <button type="button" className="satt-more small" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : s.staffId)}><span>🕘 {e.CheckInTime || '--:--'} – {e.CheckOutTime || '--:--'}</span>{x?.lateMinutes > 0 && <span className="tag warn">late {x.lateMinutes}m</span>}<span aria-hidden="true">{isOpen ? '▴' : '▾'}</span></button>
-            </div>
-            {isOpen && <div className="satt-times"><label>In time<input type="time" value={e.CheckInTime ?? ''} disabled={noTime} onChange={(v) => time(s.staffId, 'CheckInTime', v.target.value)} /></label><label>Out time<input type="time" value={e.CheckOutTime ?? ''} disabled={noTime} onChange={(v) => time(s.staffId, 'CheckOutTime', v.target.value)} /></label>
-              <label className="grow">Remarks<input value={e.leave && e.Status === 'Leave' ? '' : e.Remarks ?? ''} disabled={off || (e.leave && e.Status === 'Leave')} maxLength={200} onChange={(v) => put(s.staffId, { Remarks: v.target.value })} /></label>
-              {x?.workedMinutes != null && <span className="small">Worked <b>{hm(x.workedMinutes)}</b>{x.earlyMinutes > 0 ? ` · left ${x.earlyMinutes} min early` : ''}</span>}</div>}
-          </article>); })}
-        {!data && <div className="muted">Loading…</div>}
-        {data && list.length === 0 && <div className="card mp-empty"><b>No staff here</b></div>}
-      </div>
-      {data && <p className="muted small">School {data.setting.startTime}–{data.setting.endTime}; late after {data.setting.lateGraceMinutes} min. Tap the time to change it. When both times are given, the status is worked out from the hours.</p>}
-      {changed.length > 0 && <div className="se-savebar"><span><b>{changed.length}</b> unsaved for {fmtDate(date)}</span><div className="spacer" /><button type="button" className="btn" disabled={busy} onClick={() => setEdit(orig)}>Undo</button><button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save attendance'}</button></div>}
+      {!data && <div className="card muted center">Loading…</div>}
+      {data && list.length === 0 && <div className="card muted center">{show === 'none' && !q ? 'Everyone is marked.' : 'No staff match.'}</div>}
+      {data && list.length > 0 && (
+        <div className="hsa-room dra-list satt5">
+          {list.map((s) => {
+            const e = edit[s.staffId] ?? {}; const x = by.get(s.staffId); const scan = scans.get(s.staffId);
+            const works = ['Present', 'Half Day', 'On Duty'].includes(e.Status);
+            const onLeave = e.leave && e.Status === 'Leave';     // filled in from an approved leave request
+            const cls = { Present: 'is-present', Absent: 'is-absent', 'Half Day': 'is-out', Leave: 'is-leave', 'On Duty': 'is-duty' }[e.Status] ?? '';
+            return (
+              <div key={s.staffId} className={`hsa-row ${cls} ${ticked.has(s.staffId) ? 'ticked' : ''}`}>
+                <div className="dra-who">
+                  {canEdit && showBulk && <input type="checkbox" className="hsa-tick" checked={ticked.has(s.staffId)} onChange={(v) => tick([s.staffId], v.target.checked)} aria-label={`Tick ${s.staffName}`} />}
+                  <span className="av-initials av-n dra-av" aria-hidden="true">{initials(s.staffName)}</span>
+                  <div className="hsa-who">
+                    <b>{s.staffName}</b>
+                    <span>{s.staffCode} · {s.designation ?? s.staffType}</span>
+                    {onLeave && <span className="hsa-flag">Approved leave{e.Remarks ? ` · ${e.Remarks}` : ''}</span>}
+                    {scan ? <span className="hsa-flag" title={`Last QR scan ${String(scan.scanTime).slice(11, 16)}`}>QR {scan.action === 'Out' ? 'check-out' : 'check-in'}{scan.distanceM != null ? ` · ${scan.distanceM} m from school` : ''}</span>
+                      : x?.source === 'Self' ? <span className="hsa-flag">Checked in by self</span> : null}
+                    {(x?.lateMinutes > 0 || x?.earlyMinutes > 0 || x?.workedMinutes != null) && (
+                      <span>{[x.workedMinutes != null && `Worked ${hm(x.workedMinutes)}`, x.earlyMinutes > 0 && `left ${x.earlyMinutes} min early`].filter(Boolean).join(' · ')}
+                        {x.lateMinutes > 0 && <b className="satt-late">{x.workedMinutes != null || x.earlyMinutes > 0 ? ' · ' : ''}{x.lateMinutes} min late</b>}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="hsa-marks" role="group" aria-label={`Attendance of ${s.staffName}`}>
+                  {QUICK.map(([st, l, tone]) => (
+                    <button key={st} type="button" disabled={!canEdit} aria-pressed={e.Status === st} title={e.Status === st ? `${l} (tap again to clear)` : l}
+                      className={`hsa-mark t-${tone} ${e.Status === st ? 'on' : ''}`} onClick={() => status(s.staffId, st)}>{l}</button>
+                  ))}
+                </div>
+                <div className="dra-times">
+                  {works && [['In', 'CheckInTime'], ['Out', 'CheckOutTime']].map(([l, k]) => (
+                    <div key={k} className="dra-time"><label>{l} <input type="time" value={e[k] ?? ''} disabled={!canEdit} onChange={(v) => time(s.staffId, k, v.target.value)} /></label></div>
+                  ))}
+                </div>
+                {onLeave ? <span className="muted small">From the leave request</span>
+                  : <input className="dra-note" placeholder={e.Status === 'Absent' ? 'Reason for absence' : 'Note (optional)'} value={e.Remarks ?? ''} disabled={!canEdit} maxLength={200} onChange={(v) => put(s.staffId, { Remarks: v.target.value })} aria-label={`Note for ${s.staffName}`} />}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {canEdit && data && all.length > 0 && (
+        <div className={`att-savebar hsa-save ${changed.length ? 'dirty' : ''}`}>
+          <span>{changed.length ? <><b>{changed.length}</b> change{changed.length === 1 ? '' : 's'} not saved yet</> : marked ? `Attendance of ${fmtDate(date)} is saved` : 'Attendance not taken yet'} · <b>{count('')}</b> not marked</span>
+          <div className="spacer" />
+          {changed.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => setEdit(orig)}>Undo</button>}
+          {count('') > 0 && <button type="button" className="btn" onClick={allPresent}>Mark the rest present ({count('')})</button>}
+          <button type="button" className="btn primary" disabled={busy || !changed.length} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+        </div>
+      )}
+      {data && <p className="muted small">When both In and Out are given, the status is worked out from the hours.</p>}
     </>
   );
 }
@@ -345,25 +396,37 @@ function SettingsDrawer({ onClose }) {
   );
 }
 
+const TAB_HELP = {
+  me: 'Check in and out, and see your own month.',
+  day: 'Mark everyone present, change only those who are not, then press Save. Approved leave is filled in for you.',
+  month: 'Days present, hours worked, late arrivals and leave for each staff member.',
+  scans: 'Every QR check-in and check-out, accepted or not.',
+  qr: 'Set up QR check-in at the school gate.',
+};
+
 /** Staff Attendance: my check-in / out and month; the office's daily register, monthly report and timings. */
 export default function StaffAttendance({ rights }) {
   const { session } = useAuth();
   const [tab, setTab] = useState(rights.canEdit ? 'day' : 'me');
   const [settings, setSettings] = useState(false);
+  const tabs = [
+    (session.user.staffId || !rights.canEdit) && ['me', 'My attendance'],
+    ...(rights.canEdit ? [['day', 'Daily'], ['month', 'Monthly report'], ['scans', 'QR scans'], ['qr', 'QR settings']] : []),
+  ].filter(Boolean);
   return (
-    <div className="sa">
-      <div className="page-head">
-        <h2>Staff Attendance</h2>
-        <div className="spacer" />
-        <div className="segmented satt-tabs2">
-          {(session.user.staffId || !rights.canEdit) && <button className={tab === 'me' ? 'on' : ''} onClick={() => setTab('me')}>🙋 My attendance</button>}
-          {rights.canEdit && <button className={tab === 'day' ? 'on' : ''} onClick={() => setTab('day')}>📋 Mark attendance</button>}
-          {rights.canEdit && <button className={tab === 'month' ? 'on' : ''} onClick={() => setTab('month')}>📊 Monthly report</button>}
-          {rights.canEdit && <button className={tab === 'scans' ? 'on' : ''} onClick={() => setTab('scans')}>🧾 QR scans</button>}
-          {rights.canEdit && <button className={tab === 'qr' ? 'on' : ''} onClick={() => setTab('qr')}>📱 QR settings</button>}
+    <div className="sa hsa dra">
+      <header className="hsa-head">
+        <div>
+          <h2>Staff Attendance</h2>
+          <p>{TAB_HELP[tab]}</p>
         </div>
-        {rights.canEdit && <button type="button" className="btn" onClick={() => setSettings(true)}>⚙️ Timings</button>}
-      </div>
+        <div className="dra-switches">
+          {tabs.length > 1 && <div className="segmented" role="group" aria-label="View">
+            {tabs.map(([k, l]) => <button key={k} type="button" className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+          </div>}
+          {rights.canEdit && <button type="button" className="btn" onClick={() => setSettings(true)}>Timings</button>}
+        </div>
+      </header>
       <Flash />
       {tab === 'me' && <MyAttendance />}
       {tab === 'day' && rights.canEdit && <DailyRegister canEdit />}

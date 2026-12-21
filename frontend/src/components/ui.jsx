@@ -103,11 +103,19 @@ export function typeColours(name) {
   return HASH_PALETTE[h % HASH_PALETTE.length];
 }
 
+const BADGE_TONES = {
+  approved: 'ok', verified: 'ok', completed: 'ok', active: 'ok', available: 'ok', present: 'ok', paid: 'ok', promotion: 'ok', passed: 'ok',
+  pending: 'warn', submitted: 'warn', undermaintenance: 'warn', high: 'warn', partial: 'warn', 'on leave': 'warn', late: 'warn',
+  rejected: 'bad', closed: 'bad', urgent: 'bad', discontinued: 'bad', absent: 'bad', overdue: 'bad', failed: 'bad', cancelled: 'bad', demotion: 'bad',
+};
+
 /** Coloured pill for a type / category name. `color` (#RRGGBB, e.g. an event category) overrides the palette. */
 export function TypeBadge({ name, color }) {
   if (name == null || name === '') return null;
   const [bg, fg] = color ? [`${color}22`, color] : typeColours(name);
-  return <span className="type-badge" style={{ background: bg, color: fg, borderColor: `${fg}33` }}>{name}</span>;
+  // Professional look: only statuses keep a colour (data-tone); everything else is a grey tag.
+  const tone = color ? 'keep' : BADGE_TONES[String(name).trim().toLowerCase()];
+  return <span className="type-badge" data-tone={tone} style={{ background: bg, color: fg, borderColor: `${fg}33` }}>{name}</span>;
 }
 
 /** Day of week (1 = Monday … 7 = Sunday) → colour. Used by the timetable and calendar headers. */

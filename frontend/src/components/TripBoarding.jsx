@@ -22,11 +22,19 @@ export const STATUS = {
 };
 const label = (s, session) => (s === 'Missed' && session === 'Evening' ? 'Not on the bus' : STATUS[s]?.[0] ?? s);
 
-export function BoardingList({ tripId, session, canMark = false, office = false, hereStopId = null, poll = 0 }) {
+// run = { assignmentId } before Start trip: the first mark starts the trip (API run/mark), then onStarted() reloads My Trip.
+export function BoardingList({ tripId, run = null, session, canMark = false, office = false, hereStopId = null, poll = 0, onStarted }) {
   const [rows, setRows] = useState(null);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState('');
-  const load = useCallback(() => api.get(`/transport/boarding/trip/${tripId}`).then((r) => { setRows(r.data); setError(''); }).catch((e) => setError(errorText(e))), [tripId]);
+  const url = tripId ? `/transport/boarding/trip/${tripId}` : `/transport/boarding/run?assignmentId=${run?.assignmentId}&session=${session}`;
+  const load = useCallback(() => api.get(url).then((r) => { setRows(r.data); setError(''); }).catch((e) => setError(errorText(e))), [url]);
+  // before Start trip: start it with this mark; returns the new trip id
+  const startWith = async (r, status) => {
+    const { data } = await api.post('/transport/boarding/run/mark', { assignmentId: run.assignmentId, session, studentId: r.studentId, status });
+    saved(data.message, 'Trip started');
+    return data.tripId;
+  };
   useEffect(() => { setRows(null); load(); }, [load]);
   useEffect(() => { if (!poll) return undefined; const t = setInterval(load, poll); return () => clearInterval(t); }, [load, poll]);
   const stops = useMemo(() => {
@@ -39,7 +47,10 @@ export function BoardingList({ tripId, session, canMark = false, office = false,
     if (status === 'Missed' && !(await confirm({ title: `${r.studentName}: ${session === 'Evening' ? 'not on the bus' : 'not picked up'}?`,
       text: 'The transport office and the student are told at once.', confirmText: 'Yes, mark it', danger: true }))) return;
     setBusy(r.studentId);
-    try { const { data } = await api.post(`/transport/boarding/trip/${tripId}/mark`, { studentId: r.studentId, status, note: null }); saved(data.message); await load(); }
+    try {
+      if (!tripId) { await startWith(r, status); onStarted?.(); return; }
+      const { data } = await api.post(`/transport/boarding/trip/${tripId}/mark`, { studentId: r.studentId, status, note: null }); saved(data.message); await load();
+    }
     catch (e) { warn(errorText(e), 'Could not mark'); } finally { setBusy(null); }
   }
   async function markStop(s) {
@@ -47,7 +58,12 @@ export function BoardingList({ tripId, session, canMark = false, office = false,
     if (!left.length) return;
     setBusy(`stop-${s.stopId}`);
     try {
-      for (const r of left) await api.post(`/transport/boarding/trip/${tripId}/mark`, { studentId: r.studentId, status: done, note: null });
+      let id = tripId;
+      for (const r of left) {
+        if (!id) { id = await startWith(r, done); continue; }   // the first mark starts the trip
+        await api.post(`/transport/boarding/trip/${id}/mark`, { studentId: r.studentId, status: done, note: null });
+      }
+      if (!tripId) { onStarted?.(); return; }
       saved(`${left.length} student${left.length === 1 ? '' : 's'} ${session === 'Evening' ? 'dropped' : 'picked up'} at ${s.stopName}.`); await load();
     } catch (e) { warn(errorText(e), 'Could not mark'); await load(); } finally { setBusy(null); }
   }

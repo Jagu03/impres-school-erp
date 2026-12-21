@@ -17,6 +17,7 @@
           d.setAttribute('data-sidebar', p.sidebar || 'dark');
           d.setAttribute('data-density', p.density || 'comfortable');
           if (p.accent) d.style.setProperty('--primary', p.accent);
+          d.classList.toggle('ui-pro', (p.look || 'pro') === 'pro');
         } catch (e) { /* storage blocked: defaults */ }
       })();
     </script>

@@ -6,13 +6,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
  *   accent  – any #RRGGBB (buttons, links, active menu, focus)
  *   sidebar – 'dark' | 'light' | 'brand' (accent-coloured)
  *   density – 'comfortable' | 'compact'
+ *   look    – 'pro' (calm: one accent, colour only for status) | 'colourful' (the original look)
  * index.html applies the same attributes before the page draws.
  */
 export const ACCENTS = [
   ['Royal blue', '#2457C5'], ['Indigo', '#4F46E5'], ['Violet', '#7C3AED'], ['Teal', '#0F766E'],
   ['Green', '#15803D'], ['Amber', '#B45309'], ['Rose', '#BE123C'], ['Slate', '#334155'],
 ];
-const DEFAULTS = { mode: 'system', accent: '#2457C5', sidebar: 'dark', density: 'comfortable' };
+const DEFAULTS = { mode: 'system', accent: '#2457C5', sidebar: 'dark', density: 'comfortable', look: 'pro' };
 const KEY = 'erp.ui';
 
 function load() {
@@ -42,6 +43,7 @@ export function ThemeProvider({ children }) {
     d.setAttribute('data-sidebar', prefs.sidebar);
     d.setAttribute('data-density', prefs.density);
     d.style.setProperty('--primary', prefs.accent);
+    d.classList.toggle('ui-pro', prefs.look === 'pro');
     try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private window */ }
   }, [prefs, resolved]);
 
@@ -62,6 +64,7 @@ const MODES = [
 ];
 const SIDEBARS = [['dark', 'Dark'], ['light', 'Light'], ['brand', 'Accent']];
 const DENSITIES = [['comfortable', 'Comfortable'], ['compact', 'Compact']];
+const LOOKS = [['pro', 'Professional'], ['colourful', 'Colourful']];
 
 export function CustomizePanel({ onClose }) {
   const { prefs, update, reset } = useTheme();
@@ -82,6 +85,16 @@ export function CustomizePanel({ onClose }) {
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
         </header>
+
+        <div className="drawer-section">
+          <div className="drawer-label">Look</div>
+          <div className="choice-grid two">
+            {LOOKS.map(([k, label]) => (
+              <button key={k} className={`choice ${prefs.look === k ? 'on' : ''}`} onClick={() => update({ look: k })} aria-pressed={prefs.look === k}>{label}</button>
+            ))}
+          </div>
+          <div className="muted small" style={{ marginTop: 6 }}>Professional: one accent colour; red, amber and green only for status.</div>
+        </div>
 
         <div className="drawer-section">
           <div className="drawer-label">Mode</div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorText } from '../api.js';
 import { Flash, ask, confirm, saved } from '../components/alerts.jsx';
 import Drawer from '../components/Drawer.jsx';
@@ -8,6 +8,7 @@ import { fmtDate, fmtDateTime, isoDate } from '../format.js';
 import { HostelBanner, PersonChip } from '../components/HostelArt.jsx';
 import { ChartCard, HBarChart, StackedRows } from '../components/HostelCharts.jsx';
 import { DashLink, useGo } from '../components/DashLink.jsx';
+import { initials } from '../components/ProUI.jsx';
 
 /*
  * Transport Management, phase 3 (backend: Controllers/TransportDriverControllers.cs, database/School/18_TransportDriver.sql).
@@ -74,9 +75,8 @@ const SteeringArt = () => (
 const ATT_SERIES = [{ key: 'present', label: 'Present', color: '--hc-present' }, { key: 'halfDay', label: 'Half day', color: '--hc-half' }, { key: 'leave', label: 'Leave', color: '--hc-leave' }, { key: 'absent', label: 'Absent', color: '--hc-absent' }];
 
 const nowTime = () => new Date().toTimeString().slice(0, 5);
-const ATT_COLOR = { Present: '#16a34a', 'Half Day': '#2563eb', Leave: '#d97706', Absent: '#dc2626' };
 
-function Register({ canEdit, who = 'drivers' }) {
+function Register({ canEdit, who = 'drivers', unsaved }) {
   const K = WHO[who];
   const [date, setDate] = useState(isoDate());
   const [rows, setRows] = useState(null);
@@ -124,11 +124,12 @@ function Register({ canEdit, who = 'drivers' }) {
     return { done, skipped };
   };
   useEffect(() => {
+    if (unsaved) unsaved.current = dirty;
     if (!dirty) return undefined;
     const h = (e) => { e.preventDefault(); e.returnValue = ''; };
     window.addEventListener('beforeunload', h);
     return () => window.removeEventListener('beforeunload', h);
-  }, [dirty]);
+  }, [dirty, unsaved]);
   const pickShift = (v) => { setShiftIn(v); try { localStorage.setItem('erp.driverAtt.in', v); } catch { /* ignore */ } };
   const set = (id, patch) => { setDirty(true); setRows((rs) => rs.map((r) => (r.driverId === id ? { ...r, ...patch } : r))); };
   // tap a status (tap again to clear); working statuses fill the In time, Leave/Absent clear the times
@@ -169,81 +170,100 @@ function Register({ canEdit, who = 'drivers' }) {
   const LABEL = { none: 'Not marked', cover: 'Leave & substitutes', notout: 'Not checked out' };
   const tile = (k) => setOnly(only === k ? '' : k);
 
+  const CARDS = [['Present', 'Present', 'ok'], ['Half Day', 'Half day', 'info'], ['Leave', 'On leave', 'warn'], ['Absent', 'Absent', 'bad'], ['none', 'Not marked', 'none']];
+  const MARK_TONE = { 's-ok': 'ok', 's-info': 'info', 's-warn': 'warn', 's-bad': 'bad' };
+  const restShown = shown.filter((r) => !r.status).length;
+
   return (
     <>
-      <div className="dra-top card">
-        <div className="att-ring" style={{ '--p': pct }}><b>{pct}%</b><span>marked</span></div>
-        <div className="dra-when">
-          <div className="seg">
-            <button type="button" onClick={() => step(-1)} aria-label="Previous day">‹</button>
+      <section className="hsa-summary">
+        <div className="dra-line">
+          <div className="hsa-date">
+            <button type="button" className="btn" onClick={() => step(-1)} aria-label="Previous day">‹</button>
             <DateInput value={date} max={isoDate()} onChange={(e) => changeDate(e.target.value)} />
-            <button type="button" onClick={() => step(1)} disabled={isToday} aria-label="Next day">›</button>
+            <button type="button" className="btn" onClick={() => step(1)} disabled={isToday} aria-label="Next day">›</button>
+            {!isToday && <button type="button" className="btn" onClick={() => changeDate(isoDate())}>Today</button>}
           </div>
-          {!isToday && <button type="button" className="btn small" onClick={() => changeDate(isoDate())}>Today</button>}
-          <span className="muted small">{all.length} {K.noun}{all.length === 1 ? '' : 's'} · {fmtDate(date)}{all.some((r) => r.wasSaved) ? ' · saved before' : ' · not taken yet'}</span>
-          {canEdit && <label className="dra-shift small">Usual check-in <input type="time" value={shiftIn} onChange={(e) => e.target.value && pickShift(e.target.value)} /></label>}
+          <div className="hsa-progress">
+            <div><b>{all.length - count('')}</b> of <b>{all.length}</b> {K.noun}s marked</div>
+            <div className="hsa-bar"><i style={{ width: `${pct}%` }} /></div>
+          </div>
         </div>
-      </div>
+        <div className="hsa-cards">
+          {CARDS.map(([k, label, tone]) => (
+            <button key={k} type="button" className={`hsa-card t-${tone} ${only === k ? 'on' : ''}`} onClick={() => tile(k)} aria-pressed={only === k} title={`Show only: ${label}`}>
+              <b>{count(k === 'none' ? '' : k)}</b><span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
-      <div className="hw-tiles">
-        <button type="button" className={`hw-tile ${!only ? 'on' : ''}`} style={{ '--c': '#7c3aed' }} onClick={() => setOnly('')} aria-pressed={!only}><b>{all.length}</b><span>All {K.noun}s</span></button>
-        {ATT.map(([s]) => <button key={s} type="button" className={`hw-tile ${only === s ? 'on' : ''}`} style={{ '--c': ATT_COLOR[s] }} onClick={() => tile(s)} aria-pressed={only === s}><b>{count(s)}</b><span>{s}</span></button>)}
-        <button type="button" className={`hw-tile ${only === 'none' ? 'on' : ''}`} style={{ '--c': count('') ? '#c2410c' : '#64748b' }} onClick={() => tile('none')} aria-pressed={only === 'none'}><b>{count('')}</b><span>Not marked</span></button>
-        <button type="button" className={`hw-tile ${only === 'notout' ? 'on' : ''}`} style={{ '--c': '#0e7490' }} onClick={() => tile('notout')} aria-pressed={only === 'notout'}><b>{notOut}</b><span>Not checked out</span></button>
-        <button type="button" className={`hw-tile ${only === 'cover' ? 'on' : ''}`} style={{ '--c': '#a16207' }} onClick={() => tile('cover')} aria-pressed={only === 'cover'}><b>{covers}</b><span>Leave &amp; substitutes</span></button>
-      </div>
-      {only && <div className="tile-filter">Showing: <b>{LABEL[only] ?? only}</b> ({shown.length} of {all.length}) <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all</button></div>}
-
-      <div className="page-head">
-        <input className="search" placeholder={`Search ${K.noun}, employee ID, route…`} value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="hsa-tools">
+        <input className="search" placeholder={`Search ${K.noun} or route`} value={q} onChange={(e) => setQ(e.target.value)} />
+        {(notOut > 0 || only === 'notout') && <button type="button" className={`chip ${only === 'notout' ? 'on' : ''}`} onClick={() => tile('notout')} aria-pressed={only === 'notout'}>Not checked out ({notOut})</button>}
+        {(covers > 0 || only === 'cover') && <button type="button" className={`chip ${only === 'cover' ? 'on' : ''}`} onClick={() => tile('cover')} aria-pressed={only === 'cover'}>Leave &amp; substitutes ({covers})</button>}
+        {only && <button type="button" className="btn small" onClick={() => setOnly('')}>Show everyone</button>}
         <div className="spacer" />
-        {canEdit && count('') > 0 && <button type="button" className="btn" onClick={() => markRest(only || q ? shown : all)}>✓ Mark {only || q ? 'these' : 'the rest'} present ({(only || q ? shown : all).filter((r) => !r.status).length})</button>}
-        {canEdit && isToday && notOut > 0 && <button type="button" className="btn" onClick={allOut}>⏱ Check out all now ({notOut})</button>}
-        {canEdit && all.length > 0 && <button type="button" className={`btn ${showBulk ? 'primary' : ''}`} onClick={() => { setShowBulk(!showBulk); if (showBulk) setTicked(new Set()); }} aria-pressed={showBulk}>⚡ Bulk attendance</button>}
+        {canEdit && <label className="dra-usual" title="Filled in for you when you tap Present or Half day">Usual check-in <input type="time" value={shiftIn} onChange={(e) => e.target.value && pickShift(e.target.value)} /></label>}
+        {canEdit && (only || q) && restShown > 0 && <button type="button" className="btn small" onClick={() => markRest(shown)}>Mark these {restShown} present</button>}
+        {canEdit && isToday && notOut > 0 && <button type="button" className="btn small" onClick={allOut}>Check out all now ({notOut})</button>}
+        {canEdit && all.length > 0 && <button type="button" className={`btn small ${showBulk ? 'primary' : ''}`} onClick={() => { setShowBulk(!showBulk); if (showBulk) setTicked(new Set()); }} aria-pressed={showBulk}>Select many</button>}
       </div>
       {canEdit && showBulk && all.length > 0 && (
         <BulkAttendance noun={K.noun} ticked={ticked.size} total={all.length} times defaultIn={shiftIn} skipSundaysDefault
-          statuses={ATT.map(([s, k, tone]) => [s, s, k, { 's-ok': 'ok', 's-info': 'info', 's-warn': 'warn', 's-bad': 'bad' }[tone]])}
+          statuses={ATT.map(([s, k, tone]) => [s, s, k, MARK_TONE[tone]])}
           onTickAll={() => tick(shown.map((r) => r.driverId), true)} onClear={() => setTicked(new Set())} onApply={bulkApply} onRange={bulkRange} />
       )}
       <Flash error={error} />
-      <div className="da-list">
-        {shown.map((r) => {
-          const works = ['Present', 'Half Day'].includes(r.status);
-          const isChanged = ['status', 'checkInTime', 'checkOutTime', 'remarks'].some((k) => r[k] !== r.orig[k]);
-          return (
-            <article key={r.driverId} className={`card da-row ${r.status ? `st-${r.status.replace(' ', '')}` : 'st-none'} ${isChanged ? 'changed' : ''} ${ticked.has(r.driverId) ? 'ticked' : ''}`}>
-              <div className="da-who">
-                {canEdit && showBulk && <label className="bk-tickline"><input type="checkbox" className="bk-box" checked={ticked.has(r.driverId)} onChange={(e) => tick([r.driverId], e.target.checked)} /> Tick</label>}
-                <PersonChip name={r.driverName} sub={`${r.employeeId}${r.routes ? ` · 🚌 ${r.routes}` : ' · no route'}`} tone="v" />
-                {r.driverLeaveId && <span className="status s-warn">On approved leave{r.leaveSession !== 'Full Day' ? ` (${r.leaveSession})` : ''}{r.substituteName ? ` · ${r.substituteName} covers` : ' · no substitute'}</span>}
-                {r.standingInFor && <span className="status s-info">🔁 Covering for {r.standingInFor}</span>}
+      {!rows && <div className="card muted center">Loading…</div>}
+      {rows && !rows.length && !error && <div className="card muted center">No active {K.noun}s. Add them in {K.master}.</div>}
+      {all.length > 0 && !shown.length && <div className="card muted center">{only === 'none' && !q ? `Every ${K.noun} is marked.` : `No ${K.noun} matches.`}</div>}
+      {shown.length > 0 && (
+        <div className="hsa-room dra-list">
+          {shown.map((r) => {
+            const works = ['Present', 'Half Day'].includes(r.status);
+            const cls = { Present: 'is-present', 'Half Day': 'is-out', Leave: 'is-leave', Absent: 'is-absent' }[r.status] ?? '';
+            return (
+              <div key={r.driverId} className={`hsa-row ${cls} ${ticked.has(r.driverId) ? 'ticked' : ''}`}>
+                <div className="dra-who">
+                  {canEdit && showBulk && <input type="checkbox" className="hsa-tick" checked={ticked.has(r.driverId)} onChange={(e) => tick([r.driverId], e.target.checked)} aria-label={`Tick ${r.driverName}`} />}
+                  <span className="av-initials av-n dra-av" aria-hidden="true">{initials(r.driverName)}</span>
+                  <div className="hsa-who">
+                    <b>{r.driverName}</b>
+                    <span>{r.employeeId} · {r.routes || 'No route'}</span>
+                    {r.driverLeaveId && <span className="hsa-flag">Approved leave{r.leaveSession !== 'Full Day' ? ` (${r.leaveSession})` : ''} · {r.substituteName ? `${r.substituteName} covers` : 'no substitute yet'}</span>}
+                    {r.standingInFor && <span className="hsa-flag">Covering for {r.standingInFor}</span>}
+                  </div>
+                </div>
+                <div className="hsa-marks" role="group" aria-label={`Attendance of ${r.driverName}`}>
+                  {ATT.map(([s, k, tone]) => (
+                    <button key={s} type="button" title={r.status === s ? `${s} (tap again to clear)` : s} aria-pressed={r.status === s} disabled={!canEdit}
+                      className={`hsa-mark t-${MARK_TONE[tone]} ${r.status === s ? 'on' : ''}`} onClick={() => mark(r, s)}>
+                      <span className="hsa-w">{s === 'Half Day' ? 'Half day' : s}</span><span className="hsa-l">{k}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="dra-times">
+                  {works && [['In', 'checkInTime'], ['Out', 'checkOutTime']].map(([l, k]) => (
+                    <div key={k} className="dra-time">
+                      <label>{l} <input type="time" value={r[k]} disabled={!canEdit} onChange={(e) => set(r.driverId, { [k]: e.target.value })} /></label>
+                      {canEdit && isToday && <button type="button" className="link-btn" onClick={() => set(r.driverId, { [k]: nowTime() })} title={`Set ${l} to the time now`}>Now</button>}
+                    </div>
+                  ))}
+                </div>
+                <input className="dra-note" placeholder={r.status === 'Absent' ? 'Reason for absence' : 'Note (optional)'} value={r.remarks} maxLength={300} disabled={!canEdit} onChange={(e) => set(r.driverId, { remarks: e.target.value })} aria-label={`Note for ${r.driverName}`} />
               </div>
-              <div className="da-btns" role="group" aria-label={`Status of ${r.driverName}`}>
-                {ATT.map(([s, k, tone]) => <button key={s} type="button" title={r.status === s ? `${s} (tap again to clear)` : s} aria-pressed={r.status === s} className={`da-btn ${tone} ${r.status === s ? 'on' : ''}`} disabled={!canEdit} onClick={() => mark(r, s)}>{k}<span>{s}</span></button>)}
-              </div>
-              <div className="da-times">
-                {works ? (
-                  <>
-                    <label>In<span className="da-time"><input type="time" value={r.checkInTime} disabled={!canEdit} onChange={(e) => set(r.driverId, { checkInTime: e.target.value })} />{canEdit && isToday && <button type="button" className="da-now" onClick={() => set(r.driverId, { checkInTime: nowTime() })} title="Set to the time now">Now</button>}</span></label>
-                    <label>Out<span className="da-time"><input type="time" value={r.checkOutTime} disabled={!canEdit} onChange={(e) => set(r.driverId, { checkOutTime: e.target.value })} />{canEdit && isToday && <button type="button" className="da-now" onClick={() => set(r.driverId, { checkOutTime: nowTime() })} title="Set to the time now">Now</button>}</span></label>
-                  </>
-                ) : <span className="muted small da-notimes">{r.status ? 'No check-in for Leave / Absent' : 'Tap P, H, L or A'}</span>}
-                <input className="da-rem" placeholder={r.status === 'Absent' ? 'Reason for absence' : 'Remarks'} value={r.remarks} maxLength={300} disabled={!canEdit} onChange={(e) => set(r.driverId, { remarks: e.target.value })} aria-label="Remarks" />
-              </div>
-            </article>
-          );
-        })}
-        {rows && !rows.length && <div className="card muted center">No active {K.noun}s. Add them in {K.master}.</div>}
-        {rows && rows.length > 0 && !shown.length && <div className="card muted center">{only === 'none' ? `✅ Every ${K.noun} is marked.` : `No ${K.noun} matches.`}</div>}
-        {!rows && <div className="card muted center">Loading…</div>}
-      </div>
-      {canEdit && rows?.length > 0 && (
-        <div className={`da-savebar ${dirty ? 'dirty' : ''}`}>
-          <span>{dirty ? <><b>{changed}</b> {K.noun}{changed === 1 ? '' : 's'} changed, not saved yet</> : savedAt ? <>✅ Saved at {savedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</> : `Attendance of ${fmtDate(date)}`} · <b>{count('')}</b> not marked</span>
+            );
+          })}
+        </div>
+      )}
+      {canEdit && all.length > 0 && (
+        <div className={`att-savebar hsa-save ${dirty ? 'dirty' : ''}`}>
+          <span>{dirty ? <><b>{changed}</b> change{changed === 1 ? '' : 's'} not saved yet</> : savedAt ? <>Saved at {savedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</> : all.some((r) => r.wasSaved) ? `Attendance of ${fmtDate(date)} is saved` : 'Attendance not taken yet'} · <b>{count('')}</b> not marked</span>
           <div className="spacer" />
           {dirty && <button type="button" className="btn" onClick={undo}>Undo</button>}
-          <button type="button" className="btn primary" onClick={save} disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save attendance'}</button>
+          {count('') > 0 && <button type="button" className="btn" onClick={() => markRest(all)}>Mark the rest present ({count('')})</button>}
+          <button type="button" className="btn primary" onClick={save} disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save'}</button>
         </div>
       )}
     </>
@@ -280,14 +300,29 @@ function MonthSummary({ who = 'drivers' }) {
 export function DriverAttendance({ rights }) {
   const [tab, setTab] = useState('day');
   const [who, setWho] = useWho();
+  const unsaved = useRef(false);   // set by the register, so switching list or tab does not lose marks silently
+  const leave = async (go) => {
+    if (unsaved.current && !(await confirm({ title: 'Leave without saving?', text: 'The attendance you marked is not saved yet.', confirmText: 'Discard and continue', danger: true }))) return;
+    unsaved.current = false;
+    go();
+  };
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="violet" title="Driver & Attendant Attendance" text={`Tap P, H, L or A for each ${WHO[who].noun} (tap again to clear). Present and Half day fill the usual check-in time; use Now for the real time. Those on approved leave start as Leave; substitutes show who they cover.`} art={<SteeringArt />}><WhoSwitch who={who} setWho={setWho} /></HostelBanner>
-      <div className="bed-legend">
-        <button type="button" className={`chip ${tab === 'day' ? 'on' : ''}`} onClick={() => setTab('day')}>Daily register</button>
-        <button type="button" className={`chip ${tab === 'month' ? 'on' : ''}`} onClick={() => setTab('month')}>Month summary</button>
-      </div>
-      {tab === 'day' ? <Register key={who} who={who} canEdit={!!rights?.canEdit} /> : <MonthSummary key={who} who={who} />}
+    <div className="hostel-page hsa dra">
+      <header className="hsa-head">
+        <div>
+          <h2>Driver &amp; Attendant Attendance</h2>
+          <p>{tab === 'day' ? <>Tap a status for each {WHO[who].noun}, then press <b>Save</b>. The check-in time and approved leave are filled in for you.</> : <>Days present, on leave and absent for each {WHO[who].noun}.</>}</p>
+        </div>
+        <div className="dra-switches">
+          <div className="segmented" role="group" aria-label="Drivers or attendants">
+            {Object.entries(WHO).map(([k, w]) => <button key={k} type="button" className={who === k ? 'on' : ''} aria-pressed={who === k} onClick={() => who !== k && leave(() => setWho(k))}>{w.Noun}s</button>)}
+          </div>
+          <div className="segmented" role="group" aria-label="View">
+            {[['day', 'Daily'], ['month', 'Month summary']].map(([k, l]) => <button key={k} type="button" className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => tab !== k && leave(() => setTab(k))}>{l}</button>)}
+          </div>
+        </div>
+      </header>
+      {tab === 'day' ? <Register key={who} who={who} canEdit={!!rights?.canEdit} unsaved={unsaved} /> : <MonthSummary key={who} who={who} />}
     </div>
   );
 }

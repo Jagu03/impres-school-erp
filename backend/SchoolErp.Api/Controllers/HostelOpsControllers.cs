@@ -178,10 +178,12 @@ public class HostelOpsController(SchoolDb db, RightsService rights, PhotoStore f
     // ------------------------------------------------------------------ gate register
 
     [HttpGet("gate"), ScreenRight("HOSTEL_GATE", Right = RightType.View)]
-    public async Task<IActionResult> Gate([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] bool outOnly = false)
+    public async Task<IActionResult> Gate([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] bool outOnly = false, [FromQuery] DateTime? since = null)
         => Ok(new
         {
-            rows = await db.FetchAsync("Hostel.FetchMovement", new { FromDate = from is { } f ? Dt.Of(f) : (DateTime?)null, ToDate = to is { } t ? Dt.Of(t) : (DateTime?)null, OutOnly = outOnly }),
+            // since (the bell): only students who checked out or checked back in after that time (44_HostelNotifications.sql)
+            rows = await db.FetchAsync("Hostel.FetchMovement", new { FromDate = from is { } f ? Dt.Of(f) : (DateTime?)null, ToDate = to is { } t ? Dt.Of(t) : (DateTime?)null, OutOnly = outOnly,
+                ChangedSince = since is { } s && s > DateTime.Today.AddDays(-31) ? s : (DateTime?)null }),
             approvedLeave = await db.FetchAsync("Hostel.FetchStudentLeave", new { Status = "Approved" }),
         });
 

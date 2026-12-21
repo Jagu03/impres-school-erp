@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
+import { ProTiles } from '../components/ProUI.jsx';
 
 /*
  * Teacher-Subject Allotment list (the MasterPage form adds / edits a pair). The tiles work as views and filters:
@@ -11,8 +12,6 @@ import { api } from '../api.js';
  *   Inactive      -> only inactive allotments
  * Search and the class / teacher / subject filters apply to every view.
  */
-const COLORS = ['#2457c5', '#1f8a4c', '#b7791f', '#7b4fc4', '#c4372f', '#0f8b8d', '#c2410c', '#4f46e5', '#be185d'];
-const colorFor = (name = '') => COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const byName = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
 const shortClass = (n = '') => n.replace(/\s*\(.*\)$/, '');
@@ -83,22 +82,18 @@ export function AllotmentBoard({ rows, allRows, loaded, rights, onEdit }) {
   const Edit = ({ r }) => rights.canEdit && (
     <button type="button" className="ta-edit" title="Edit" aria-label={`Edit ${r.subjectName} ${r.classSectionName}`} onClick={() => onEdit(r)}>✎</button>
   );
-  const Tile = ({ k, n, label, color, onClick, on }) => (
-    <button type="button" className={`hw-tile ${on ? 'on' : ''}`} style={{ '--c': color }} onClick={onClick} aria-pressed={on} key={k}><b>{n}</b><span>{label}</span></button>
-  );
 
   return (
-    <div className="ta">
-      <div className="hw-tiles">
-        <Tile k="all" n={list.length} label="Allotments" color="#2457c5" on={!filtered && view === 'class'} onClick={() => { clearAll(); setView('class'); }} />
-        <Tile k="class" n={byClass.length} label="Class-sections" color="#0f8b8d" on={view === 'class' && filtered} onClick={() => setView('class')} />
-        <Tile k="teacher" n={byTeacher.length} label="Teachers" color="#7b4fc4" on={view === 'teacher'} onClick={() => setView('teacher')} />
-        <Tile k="subject" n={bySubject.length} label="Subjects" color="#b7791f" on={view === 'subject'} onClick={() => setView('subject')} />
-        {req?.ok && <Tile k="missing" n={missing.length} label="Subjects with no teacher" color={missing.length ? '#c4372f' : '#1f8a4c'} on={view === 'missing'} onClick={() => setView(view === 'missing' ? 'class' : 'missing')} />}
-        <Tile k="inactive" n={yearRows.filter((r) => r.isActive === false).length} label="Inactive" color="#64748b" on={inactive === 'only'} onClick={() => setInactive(inactive === 'only' ? 'hide' : 'only')} />
-      </div>
-
-      <div className="card ta-filters">
+    <div className="ta ui-pro">
+      <ProTiles items={[
+        { key: 'all', label: 'Allotments', value: list.length, on: !filtered && view === 'class', onClick: () => { clearAll(); setView('class'); } },
+        { key: 'class', label: 'Class-sections', value: byClass.length, on: view === 'class' && filtered, onClick: () => setView('class') },
+        { key: 'teacher', label: 'Teachers', value: byTeacher.length, on: view === 'teacher', onClick: () => setView('teacher') },
+        { key: 'subject', label: 'Subjects', value: bySubject.length, on: view === 'subject', onClick: () => setView('subject') },
+        ...(req?.ok ? [{ key: 'missing', label: 'Subjects without a teacher', value: missing.length, tone: 'bad', on: view === 'missing', onClick: () => setView(view === 'missing' ? 'class' : 'missing') }] : []),
+        { key: 'inactive', label: 'Inactive', value: yearRows.filter((r) => r.isActive === false).length, on: inactive === 'only', onClick: () => setInactive(inactive === 'only' ? 'hide' : 'only') },
+      ]} />
+      <div className="pro-bar ta-filters">
         <input className="search" placeholder="Search class, subject or teacher…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Class-section"><option value="">All classes</option>{opts('classSectionAllotmentId', (r) => shortClass(r.classSectionName)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <select value={teacher} onChange={(e) => setTeacher(e.target.value)} aria-label="Teacher"><option value="">All teachers</option>{opts('staffId', (r) => r.staffName).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
@@ -120,7 +115,7 @@ export function AllotmentBoard({ rows, allRows, loaded, rights, onEdit }) {
       {view !== 'missing' && list.length === 0 && <div className="card muted">{filtered ? 'Nothing matches these filters.' : 'No allotments yet. Press Add to give a teacher a subject in a class-section.'}</div>}
 
       {view === 'missing' && (
-        missingShown.length === 0 ? <div className="card ta-ok">✅ Every subject of every class-section has a teacher.</div> : (
+        missingShown.length === 0 ? <div className="card ta-ok">Every subject of every class-section has a teacher.</div> : (
           <div className="ta-grid">
             {[...new Map(missingShown.map((m) => [m.classSectionAllotmentId, m.className])).entries()].map(([id, name]) => (
               <section key={id} className="ta-card ta-missing">
@@ -128,7 +123,7 @@ export function AllotmentBoard({ rows, allRows, loaded, rights, onEdit }) {
                 <ul>
                   {missingShown.filter((m) => m.classSectionAllotmentId === id).map((m) => (
                     <li key={m.subjectId}>
-                      <span className="lp-subj" style={{ '--lc': colorFor(m.subjectName) }}>{m.subjectName}</span>
+                      <span className="lp-subj">{m.subjectName}</span>
                       <span className="ta-arrow" aria-hidden="true">→</span>
                       {rights.canAdd ? <button type="button" className="btn small primary" onClick={() => give(m)}>+ Give a teacher</button> : <span className="muted small">No teacher</span>}
                     </li>
@@ -150,7 +145,7 @@ export function AllotmentBoard({ rows, allRows, loaded, rights, onEdit }) {
                 <ul>
                   {c.items.sort((a, b) => byName(a.subjectName, b.subjectName)).map((r) => (
                     <li key={r.teacherSubjectAllotmentId} className={r.isActive === false ? 'off' : ''}>
-                      <span className="lp-subj" style={{ '--lc': colorFor(r.subjectName) }}>{r.subjectName}</span>
+                      <span className="lp-subj">{r.subjectName}</span>
                       <span className="ta-arrow" aria-hidden="true">→</span>
                       <span className="ta-teacher"><span className="ta-av">{initials(r.staffName)}</span>{r.staffName}</span>
                       {r.isActive === false && <span className="tag">inactive</span>}
@@ -159,7 +154,7 @@ export function AllotmentBoard({ rows, allRows, loaded, rights, onEdit }) {
                   ))}
                   {!teacher && miss.map((m) => (
                     <li key={`m${m.subjectId}`} className="ta-gap">
-                      <span className="lp-subj" style={{ '--lc': colorFor(m.subjectName) }}>{m.subjectName}</span>
+                      <span className="lp-subj">{m.subjectName}</span>
                       <span className="ta-arrow" aria-hidden="true">→</span>
                       {rights.canAdd ? <button type="button" className="btn small" onClick={() => give(m)}>+ Give a teacher</button> : <span className="tag bad">no teacher</span>}
                     </li>
@@ -183,11 +178,12 @@ export function AllotmentBoard({ rows, allRows, loaded, rights, onEdit }) {
                   <div><b>{t.name}</b><div className="muted small">{t.code ?? ''}{t.code ? ' · ' : ''}{classes} class{classes === 1 ? '' : 'es'} · {subjects.length} subject{subjects.length === 1 ? '' : 's'}</div></div>
                 </header>
                 <div className="ta-load" title={`${t.items.length} allotments`}><span style={{ width: `${(t.items.length / maxLoad) * 100}%` }} /></div>
+                <div className="ta-loadtxt">{t.items.length} allotment{t.items.length === 1 ? '' : 's'} · workload compared with the busiest teacher</div>
                 <ul>
                   {[...t.items].sort((a, b) => byName(a.classSectionName, b.classSectionName)).map((r) => (
                     <li key={r.teacherSubjectAllotmentId} className={r.isActive === false ? 'off' : ''}>
                       <span className="ta-class">{shortClass(r.classSectionName)}</span>
-                      <span className="lp-subj" style={{ '--lc': colorFor(r.subjectName) }}>{r.subjectName}</span>
+                      <span className="lp-subj">{r.subjectName}</span>
                       {r.isActive === false && <span className="tag">inactive</span>}
                       <Edit r={r} />
                     </li>
@@ -202,8 +198,8 @@ export function AllotmentBoard({ rows, allRows, loaded, rights, onEdit }) {
       {view === 'subject' && (
         <div className="ta-grid">
           {bySubject.map((s) => (
-            <section key={s.id} className="ta-card" style={{ borderTop: `4px solid ${colorFor(s.name)}` }}>
-              <header><span className="lp-subj" style={{ '--lc': colorFor(s.name) }}>{s.name}</span><span className="chip-n">{s.items.length} class{s.items.length === 1 ? '' : 'es'}</span></header>
+            <section key={s.id} className="ta-card">
+              <header><span className="lp-subj">{s.name}</span><span className="chip-n">{s.items.length} class{s.items.length === 1 ? '' : 'es'}</span></header>
               <ul>
                 {[...s.items].sort((a, b) => byName(a.classSectionName, b.classSectionName)).map((r) => (
                   <li key={r.teacherSubjectAllotmentId} className={r.isActive === false ? 'off' : ''}>

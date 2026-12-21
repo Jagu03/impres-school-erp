@@ -68,6 +68,7 @@ public class GpsDeviceController(SchoolDirectory directory, AmcService amc, IMem
         var p = new DynamicParameters(new { VehicleId = Convert.ToInt16(auth["VehicleId"]), PointsJson = JsonSerializer.Serialize(clean) });
         p.Add("Saved", dbType: System.Data.DbType.Int32, direction: System.Data.ParameterDirection.Output);
         var r = await db.MergeAsync("Transport.MergeGpsPoints", p);
+        if (r.Ok) await GpsAlertCheck.RunAsync(db, vehicleId: Convert.ToInt16(auth["VehicleId"]));   // over speed / off route (43_TransportGpsAlerts.sql)
         return r.Ok ? Ok(new { saved = r.Get<int>("Saved"), received = points.Count }) : BadRequest(new { message = r.Message });
     }
 }

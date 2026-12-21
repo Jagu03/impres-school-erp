@@ -65,8 +65,14 @@ export default function Layout() {
   const shownMenu = useMemo(() => (ASK_AI_ON ? session.menu : (session.menu ?? []).filter((m) => m.screenCode !== 'ASK_AI')), [session.menu]);
   const tree = useMemo(() => buildMenu(portalMenu(shownMenu, portal), session.user.role), [shownMenu, session.user.role, portal]);
   const fullTree = useMemo(() => (portal ? buildMenu(shownMenu, session.user.role) : tree), [portal, tree, shownMenu, session.user.role]);
-  // there is no "all modules" menu: a sign-in from /login (or a QR link) opens the first module the login can use
-  useEffect(() => { if (!portal && mine.length) setPortalKey(mine[0].key); }, [portal, mine]);
+  // there is no "all modules" menu: a sign-in from /login (or a QR link) opens the module where the login has the most
+  // screens (a Transport Admin whose only academics screen is My Profile opens Transport, not an empty Academics menu)
+  useEffect(() => {
+    if (portal || !mine.length) return;
+    const count = (p) => (session.menu ?? []).filter((m) => p.modules.includes(m.moduleName)).length;
+    const best = mine.reduce((a, p) => (count(p) > count(a) ? p : a), mine[0]);
+    setPortalKey(best.key);
+  }, [portal, mine, session.menu]);
   const pickModule = (key) => { setPortalKey(key); setFilter(''); navigate('/app'); };
   const profile = useSchoolProfile();
   const activeCode = location.pathname.split('/')[2]?.toUpperCase();

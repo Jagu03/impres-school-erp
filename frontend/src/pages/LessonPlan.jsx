@@ -4,15 +4,14 @@ import { Flash, confirm, ask, warn } from '../components/alerts.jsx';
 import { GridTable, TypeBadge, useGrid, EditBtn, DeleteBtn } from '../components/ui.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import Drawer from '../components/Drawer.jsx';
-import { MoreBar, TeachHero } from '../components/TeachUI.jsx';
+import { MoreBar } from '../components/TeachUI.jsx';
+import { ProHead, ProTiles } from '../components/ProUI.jsx';
 import { fmtDate } from '../format.js';
 
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const STATUSES = ['Draft', 'Submitted', 'Approved', 'Rejected', 'Completed'];
 const STEPS = ['Draft', 'Submitted', 'Approved', 'Completed'];
 const METHODS = ['Lecture', 'Demonstration', 'Discussion', 'Group activity', 'Experiment', 'Story telling', 'Quiz', 'Project work', 'Smart board video'];
-const COLORS = ['#2457c5', '#1f8a4c', '#b7791f', '#7b4fc4', '#c4372f', '#0f8b8d', '#c2410c', '#4f46e5', '#be185d'];
-const colorFor = (name = '') => COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
 const days = (a, b) => (a && b ? Math.round((new Date(b) - new Date(a)) / 86400000) + 1 : null);
 
 const empty = () => ({
@@ -89,7 +88,7 @@ export default function LessonPlan({ rights }) {
       cell: (p) => <><b>{p.topicTitle}</b>{p.unitName && <div className="muted small">{p.unitName}</div>}</> },
     { key: 'className', label: 'Class', text: (p) => p.className, filter: 'select' },
     { key: 'subjectName', label: 'Subject', text: (p) => p.subjectName, filter: 'select',
-      cell: (p) => <span className="lp-subj" style={{ '--lc': colorFor(p.subjectName) }}>{p.subjectName}</span> },
+      cell: (p) => <span className="lp-subj">{p.subjectName}</span> },
     ...(opts.isTeacher ? [] : [{ key: 'teacherName', label: 'Teacher', text: (p) => p.teacherName, filter: 'select' }]),
     { key: 'planned', label: 'Planned', className: 'nowrap',
       text: (p) => (p.plannedEndDate !== p.plannedStartDate ? `${fmtDate(p.plannedStartDate)} → ${fmtDate(p.plannedEndDate)}` : fmtDate(p.plannedStartDate)),
@@ -185,7 +184,7 @@ export default function LessonPlan({ rights }) {
     .filter(([, v]) => v);
 
   const Card = ({ p }) => (
-    <article className={`lp-card ${p.isOverdue ? 'overdue' : ''} ${open?.lessonPlanId === p.lessonPlanId ? 'on' : ''}`} style={{ '--lc': colorFor(p.subjectName) }}>
+    <article className={`lp-card ${p.isOverdue ? 'overdue' : ''} ${open?.lessonPlanId === p.lessonPlanId ? 'on' : ''}`}>
       <button type="button" className="lp-card-body" onClick={() => setOpen(open?.lessonPlanId === p.lessonPlanId ? null : p)}>
         <div className="lp-card-top">
           <span className="lp-subj">{p.subjectName}</span>
@@ -193,12 +192,12 @@ export default function LessonPlan({ rights }) {
         </div>
         <b className="lp-topic">{p.topicTitle}</b>
         {p.unitName && <span className="muted small">{p.unitName}</span>}
-        <span className="lp-when">
-          📅 {fmtDate(p.plannedStartDate)}{p.plannedEndDate !== p.plannedStartDate && ` → ${fmtDate(p.plannedEndDate)}`}
-          {p.periodsRequired ? ` · ${p.periodsRequired} periods` : ''}
+        <span className="lp-meta">
+          <span><b>{fmtDate(p.plannedStartDate)}</b>{p.plannedEndDate !== p.plannedStartDate && <> – <b>{fmtDate(p.plannedEndDate)}</b></>}</span>
+          {p.periodsRequired ? <span>{p.periodsRequired} periods</span> : null}
+          {!opts.isTeacher && <span>{p.teacherName}</span>}
         </span>
-        {!opts.isTeacher && <span className="muted small">👤 {p.teacherName}</span>}
-        {p.isOverdue && <span className="tag bad lp-od">overdue</span>}
+        {p.isOverdue && <span className="pro-pill bad lp-od">Overdue</span>}
         {p.planStatus === 'Rejected' && p.reviewRemarks && <span className="lp-reject">“{p.reviewRemarks}”</span>}
       </button>
       <div className="lp-card-actions">{actions(p)}</div>
@@ -208,16 +207,15 @@ export default function LessonPlan({ rights }) {
   const days_ = form ? days(form.plannedStartDate, form.plannedEndDate) : null;
 
   return (
-    <div className="lp">
-      <TeachHero code="LESSON_PLAN" tone="teal" title="Lesson Plan / Notes of Lessons"
-        text={`Write the plan as a Draft, then Submit it. ${opts.canApprove ? 'You can approve or reject submitted plans.' : 'A reviewer approves or rejects it.'} After teaching the topic, mark the approved plan Completed.`}
-        stats={[['plans', rows.length], ['taught', `${rows.length ? Math.round((rows.filter((p) => p.planStatus === 'Completed').length * 100) / rows.length) : 0}%`]]}>
+    <div className="lp ui-pro">
+      <ProHead kicker="Academics · Teaching" title="Lesson Plans / Notes of Lessons"
+        text={`Plans move from Draft to Submitted, are ${opts.canApprove ? 'approved or rejected by you' : 'approved or rejected by a reviewer'}, and are marked Completed once taught. ${rows.length} plans · ${rows.length ? Math.round((rows.filter((p) => p.planStatus === 'Completed').length * 100) / rows.length) : 0}% taught.`}>
         {rights.canAdd && !form && pairs.length > 0 && <button type="button" className="btn primary" onClick={() => { clear(); setOpen(null); setForm(empty()); }}>+ New plan</button>}
-      </TeachHero>
+      </ProHead>
       {opts.canApprove && counts.Submitted > 0 && status !== 'Submitted' && (
-        <div className="tu-todo"><span>📋 <b>{counts.Submitted}</b> plan{counts.Submitted > 1 ? 's are' : ' is'} waiting for review.</span><button type="button" className="btn small" onClick={() => setStatus('Submitted')}>Review now</button></div>
+        <div className="tu-todo"><span><b>{counts.Submitted}</b> plan{counts.Submitted > 1 ? 's are' : ' is'} waiting for review.</span><button type="button" className="btn small" onClick={() => setStatus('Submitted')}>Review now</button></div>
       )}
-      <div className="hw-toolbar">
+      <div className="pro-bar">
         {!opts.isTeacher && (
           <select value={teacher} onChange={(e) => setTeacher(e.target.value)} aria-label="Teacher">
             <option value="">All teachers</option>
@@ -238,16 +236,11 @@ export default function LessonPlan({ rights }) {
       )}
       <Flash error={error} notice={notice} />
 
-      <div className="hw-tiles lp-tiles">
-        {[['', 'All plans', counts.all, '#2457c5'], ['Draft', 'Draft', counts.Draft, '#64748b'], ['Submitted', 'Waiting review', counts.Submitted, '#b7791f'],
-          ['Approved', 'Approved', counts.Approved, '#1f8a4c'], ['Completed', 'Completed', counts.Completed, '#4f46e5'],
-          ['Rejected', 'Rejected', counts.Rejected, '#c4372f'], ['Overdue', 'Overdue', counts.Overdue, '#c2410c']].map(([k, label, n, c]) => (
-          <button key={label} type="button" className={`hw-tile ${status === k ? 'on' : ''}`} style={{ '--c': c }} onClick={() => setStatus(status === k ? '' : k)}>
-            <b>{n}</b><span>{label}</span>
-          </button>
-        ))}
-      </div>
-
+      <ProTiles items={[
+        ['', 'All plans', counts.all, ''], ['Draft', 'Draft', counts.Draft, ''], ['Submitted', 'Waiting for review', counts.Submitted, 'warn'],
+        ['Approved', 'Approved', counts.Approved, ''], ['Completed', 'Completed', counts.Completed, 'ok'],
+        ['Rejected', 'Rejected', counts.Rejected, 'bad'], ['Overdue', 'Overdue', counts.Overdue, 'bad'],
+      ].map(([k, label, n, tone]) => ({ key: label, label, value: n, tone, on: status === k, onClick: () => setStatus(status === k ? '' : k) }))} />
       {form && (
         <Drawer wide kicker="Lesson Plan" title={form.lessonPlanId ? 'Edit lesson plan' : 'New lesson plan'} onClose={() => setForm(null)} onSubmit={save}
           footer={<>

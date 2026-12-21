@@ -9,6 +9,7 @@ using SchoolErp.Api.Services;
 namespace SchoolErp.Api.Controllers;
 
 public record BoardingMarkRequest(int StudentId, string Status, string? Note);
+public record RunMarkRequest(int AssignmentId, string Session, int StudentId, string Status);
 
 /// <summary>
 /// Pickup status of each student on a running trip (database/School/41_TransportBoarding.sql).
@@ -44,6 +45,38 @@ public class TransportBoardingController(SchoolDb db, RightsService rights) : Co
             StaffId = User.StaffId(), ByOffice = byOffice, CreatedUserId = User.UserId(), LoginId = User.LoginId(),
         }));
         return r.Ok ? Ok(new { message = r.Message }) : BadRequest(new { message = r.Message });
+    }
+
+    /// <summary>The students of one of the driver's runs before Start trip (43_TransportGpsAlerts.sql).</summary>
+    [HttpGet("run")]
+    public async Task<IActionResult> Run([FromQuery] int assignmentId, [FromQuery] string? session)
+    {
+        if (!await rights.HasAsync(User, "TRANSPORT_MY_TRIP", RightType.View)) return RightsService.Forbidden(RightType.View);
+        if (User.StaffId() is not int staffId) return BadRequest(new { message = "Your login is not linked to a staff record." });
+        if (session is not ("Morning" or "Evening")) return BadRequest(new { message = "Choose the morning or evening run." });
+        return Ok(await db.FetchAsync("Transport.FetchRunBoarding", new { AssignmentId = assignmentId, Session = session, StaffId = staffId }));
+    }
+
+    /// <summary>
+    /// A student marked before the driver pressed Start trip: the trip is started first (same rules as the button),
+    /// so the pickup is recorded and the bus is tracked from here on.
+    /// </summary>
+    [HttpPost("run/mark")]
+    public async Task<IActionResult> RunMark(RunMarkRequest req)
+    {
+        if (!await rights.HasAsync(User, "TRANSPORT_MY_TRIP", RightType.Add)) return RightsService.Forbidden(RightType.Add);
+        if (User.StaffId() is not int staffId) return BadRequest(new { message = "Your login is not linked to a staff record." });
+        if (req.Session is not ("Morning" or "Evening")) return BadRequest(new { message = "Choose the morning or evening run." });
+        var p = new DynamicParameters(new { StaffId = staffId, req.AssignmentId, req.Session, CreatedUserId = User.UserId(), LoginId = User.LoginId() });
+        p.Add("TripId", dbType: DbType.Int32, direction: ParameterDirection.Output);
+        var start = await db.MergeAsync("Transport.MergeTripStart", p);
+        if (!start.Ok || start.Get<int?>("TripId") is not int tripId) return BadRequest(new { message = start.Message });
+        var r = await db.MergeAsync("Transport.MergeTripBoarding", new DynamicParameters(new
+        {
+            TripId = tripId, req.StudentId, Status = req.Status, Note = (string?)null,
+            StaffId = staffId, ByOffice = false, CreatedUserId = User.UserId(), LoginId = User.LoginId(),
+        }));
+        return Ok(new { tripId, started = true, message = r.Ok ? $"Trip started automatically. {r.Message}" : $"Trip started, but the mark was not saved: {r.Message}" });
     }
 
     private async Task<bool> OwnTrip(int tripId)

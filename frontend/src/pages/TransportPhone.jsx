@@ -86,9 +86,10 @@ const CrewLine = ({ c }) => (c ? (
   </div>
 ) : null);
 
-function RunCard({ r, now, onStart, busy, crew }) {
+function RunCard({ r, now, onStart, busy, crew, onStarted }) {
   const t = nowHm(now);
   const canStart = t >= hm(r.startFrom) && t <= hm(r.startUntil);
+  const [kids, setKids] = useState(false);   // pickups marked before Start trip start the trip (components/TripBoarding.jsx)
   return (
     <article className="card mt-run" style={{ '--rc': routeColor(r.routeCode) }}>
       <header>
@@ -103,6 +104,15 @@ function RunCard({ r, now, onStart, busy, crew }) {
       <button type="button" className="btn primary mt-big" disabled={!canStart || busy} onClick={() => onStart(r)}>
         {canStart ? (r.tripsToday > 0 ? '▶ Start again' : '▶ Start trip') : t < hm(r.startFrom) ? `Starts from ${fmtTime(r.startFrom)}` : 'Run is over'}
       </button>
+      {canStart && r.students > 0 && (
+        <button type="button" className="btn mt-kids" onClick={() => setKids(!kids)} aria-expanded={kids}>
+          🧒 {kids ? 'Hide students' : `Mark pickups (${r.students})`}
+        </button>
+      )}
+      {canStart && kids && <>
+        <div className="mt-note">Marking a student starts the trip by itself, so the pickup is recorded and the bus is tracked.</div>
+        <BoardingList run={{ assignmentId: r.assignmentId }} session={r.session} canMark onStarted={onStarted} />
+      </>}
     </article>
   );
 }
@@ -274,7 +284,7 @@ export function MyTrip() {
             <button type="button" className="btn small" onClick={testLocation} disabled={busy}>📍 Test location</button>
           </div>
           <div className="mt-runs">
-            {(d.runs ?? []).map((r) => <RunCard key={`${r.assignmentId}-${r.session}`} r={r} now={d.now} onStart={start} busy={busy || d.driver.licenseExpired} crew={crewFor(r)} />)}
+            {(d.runs ?? []).map((r) => <RunCard key={`${r.assignmentId}-${r.session}`} r={r} now={d.now} onStart={start} busy={busy || d.driver.licenseExpired} crew={crewFor(r)} onStarted={load} />)}
             {!d.runs?.length && <div className="card muted center">No run for you today (no route, or you are on leave).</div>}
           </div>
           <section className="card mt-tips">

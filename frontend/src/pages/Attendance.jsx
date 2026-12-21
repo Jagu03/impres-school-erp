@@ -6,6 +6,7 @@ import { DateInput } from '../components/inputs.jsx';
 import { fmtDate, isoDate } from '../format.js';
 import { useTip } from '../components/dash.jsx';
 import AttendanceMonthly from './AttendanceMonthly.jsx';
+import { ProHead, ProTiles } from '../components/ProUI.jsx';
 
 const today = () => isoDate();
 const monthStart = () => today().slice(0, 8) + '01';
@@ -13,7 +14,8 @@ const weekday = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { w
 
 /** Statuses a teacher picks, in this order. O = On Duty: away for the school (competition, another school's function); counts as present. */
 const MARKS = [['P', 'Present', '✓'], ['A', 'Absent', '✕'], ['O', 'On Duty', 'OD'], ['L', 'Leave', 'L']];
-const SESSION_NAME = { fn: 'Forenoon (FN)', an: 'Afternoon (AN)' };
+const SESSION_NAME = { fn: 'Forenoon (FN)', an: 'Afternoon (AN)', full: 'Full day (FN + AN)' };
+const SESSION_SHORT = { fn: 'FN', an: 'AN', full: 'full-day' };
 const initialsOf = (n = '') => String(n).split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 /**
@@ -47,18 +49,23 @@ function MarkAttendance({ csId, session, date, canEdit, title }) {
   useEffect(() => { setNotice(''); load(); }, [load]);
 
   const students = data?.students ?? [];
+  // Full day = both sessions at once. A student whose FN and AN differ shows as "mixed" until one status is chosen.
+  const keys = session === 'full' ? ['fn', 'an'] : [session];
+  const valOf = (m) => (!m ? '' : session === 'full' ? (m.fn === m.an ? m.fn : '') : m[session]);
+  const both = (k) => Object.fromEntries(keys.map((s) => [s, k]));
   const counts = useMemo(() => {
-    const c = { P: 0, A: 0, O: 0, L: 0 };
-    Object.values(marks).forEach((m) => { c[m[session]] = (c[m[session]] ?? 0) + 1; });
+    const c = { P: 0, A: 0, O: 0, L: 0, mixed: 0 };
+    Object.values(marks).forEach((m) => { const v = valOf(m) || 'mixed'; c[v] = (c[v] ?? 0) + 1; });
     return c;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marks, session]);
-  const changed = students.filter((s) => marks[s.studentId] && saved[s.studentId]
-    && (marks[s.studentId][session] !== saved[s.studentId][session] || (marks[s.studentId].remarks ?? '') !== (saved[s.studentId].remarks ?? ''))).length;
+  const differs = (a, b) => !!a && !!b && (keys.some((k) => a[k] !== b[k]) || (a.remarks ?? '') !== (b.remarks ?? ''));
+  const changed = students.filter((s) => differs(marks[s.studentId], saved[s.studentId])).length;
   const other = session === 'fn' ? 'an' : 'fn';
-  const changedOther = students.filter((s) => marks[s.studentId] && saved[s.studentId] && marks[s.studentId][other] !== saved[s.studentId][other]).length;
-  const markedBefore = students.some((s) => (session === 'fn' ? s.forenoonStatus : s.afternoonStatus) != null);
+  const changedOther = session === 'full' ? 0 : students.filter((s) => marks[s.studentId] && saved[s.studentId] && marks[s.studentId][other] !== saved[s.studentId][other]).length;
+  const markedBefore = students.some((s) => (session === 'fn' ? s.forenoonStatus != null : session === 'an' ? s.afternoonStatus != null : s.forenoonStatus != null && s.afternoonStatus != null));
 
-  const setAll = (k) => setMarks(Object.fromEntries(Object.entries(marks).map(([id, m]) => [id, { ...m, [session]: k }])));
+  const setAll = (k) => setMarks(Object.fromEntries(Object.entries(marks).map(([id, m]) => [id, { ...m, ...both(k) }])));
   const setOne = (id, patch) => setMarks((x) => ({ ...x, [id]: { ...x[id], ...patch } }));
 
   async function save() {
@@ -81,6 +88,20 @@ function MarkAttendance({ csId, session, date, canEdit, title }) {
   const presentPct = total ? Math.round(((counts.P + counts.O) * 100) / total) : 0;
   const shown = q.trim() ? students.filter((s) => `${s.studentName} ${s.rollNo ?? ''} ${s.admissionNo ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())) : students;
 
+  // Step 3 of the user's flow: tick students (one, a few or all shown) and mark them together.
+  const [sel, setSel] = useState(() => new Set());
+  const [only, setOnly] = useState('');   // tile filter: '' | P | A | O | L
+  const [bulk, setBulk] = useState('A');  // status chosen in the "Attendance status" dropdown
+  const list = only ? shown.filter((s) => valOf(marks[s.studentId]) === only) : shown;
+  const allTicked = list.length > 0 && list.every((s) => sel.has(s.studentId));
+  const toggle = (id) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const tickAll = () => setSel(allTicked ? new Set() : new Set(list.map((s) => s.studentId)));
+  const markTicked = (k) => {
+    if (!sel.size) { setAll(k); return; }
+    setMarks((x) => Object.fromEntries(Object.entries(x).map(([id, m]) => [id, sel.has(Number(id)) ? { ...m, ...both(k) } : m])));
+    setSel(new Set());
+  };
+
   return (
     <>
       <Flash error={error} notice={notice} />
@@ -92,73 +113,109 @@ function MarkAttendance({ csId, session, date, canEdit, title }) {
         </div>
       )}
       {!closed && data?.isSunday && <div className="alert info">{fmtDate(date)} is a Sunday.</div>}
+      {future && <div className="alert info">{fmtDate(date)} is in the future: attendance can be marked on the day.</div>}
       {!data && !error && <div className="card muted">Loading students…</div>}
 
       {data && !closed && total > 0 && (
         <>
-          <section className="smk-sum">
-            <div className="smk-sum-title">
+          <div className="att-sum">
+            <div className="att-sum-title">
               <b>{title}</b>
-              <span className="muted small">{SESSION_NAME[session]} · {fmtDate(date)} · {weekday(date)}</span>
-              <span className={`tag ${markedBefore ? 'ok' : 'warn'}`}>{markedBefore ? 'Already saved' : 'Not saved yet'}</span>
+              <span className="muted small">{SESSION_NAME[session]} · {weekday(date)}, {fmtDate(date)}</span>
+              <span className={`pro-pill ${markedBefore ? 'ok' : 'warn'}`}>{markedBefore ? 'Saved' : 'Not saved yet'}</span>
             </div>
-            <div className="smk-counts">
-              {MARKS.map(([k, label]) => <span key={k} className={`smk-count s-${k}`}><b>{counts[k] ?? 0}</b>{label}</span>)}
-              <span className="smk-count total"><b>{presentPct}%</b>Present of {total}</span>
-            </div>
-          </section>
+          </div>
+          <ProTiles items={[
+            ...MARKS.map(([k, label]) => ({ key: k, label, value: counts[k] ?? 0, tone: { P: 'ok', A: 'bad', L: 'warn' }[k] ?? '', on: only === k, onClick: () => setOnly(only === k ? '' : k), hint: `Show only ${label}` })),
+            { key: 'pct', label: `Attendance (of ${total})`, value: `${presentPct}%` },
+          ]} />
+
+          <div className="att-tools">
+            {editable && (
+              <>
+                <label className="att-tick-all"><input type="checkbox" checked={allTicked} onChange={tickAll} aria-label="Select all students shown" /> {sel.size ? `${sel.size} selected` : 'Select all'}</label>
+                <label className="att-field att-map"><span>Attendance status</span>
+                  <select value={bulk} onChange={(e) => setBulk(e.target.value)} aria-label="Attendance status to apply">
+                    {MARKS.map(([k, label]) => <option key={k} value={k}>{label}{k === 'O' ? ' (OD)' : ''}</option>)}
+                  </select>
+                </label>
+                <button type="button" className="btn primary small att-apply" onClick={() => markTicked(bulk)}>
+                  {sel.size ? `Apply to ${sel.size} selected` : 'Apply to all students'}
+                </button>
+                {sel.size > 0 && <button type="button" className="btn small link" onClick={() => setSel(new Set())}>Clear selection</button>}
+              </>
+            )}
+            <div className="spacer" />
+            {only && <button type="button" className="btn small" onClick={() => setOnly('')}>Show all students</button>}
+            <input className="search" placeholder="Find a student (name, roll, admission no)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a student" />
+          </div>
+
+          <div className="card att-table-card">
+            <table className="att-table">
+              <thead>
+                <tr>
+                  {editable && <th className="att-c-tick"><input type="checkbox" checked={allTicked} onChange={tickAll} aria-label="Select all students shown" /></th>}
+                  <th className="att-c-roll">Roll</th>
+                  <th>Student</th>
+                  <th>{SESSION_NAME[session]}</th>
+                  <th>Reason / remarks</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((s) => {
+                  const m = marks[s.studentId];
+                  if (!m) return null;
+                  const v = valOf(m);
+                  const diff = differs(m, saved[s.studentId]);
+                  const ticked = sel.has(s.studentId);
+                  return (
+                    <tr key={s.studentId} className={`s-${v} ${ticked ? 'ticked' : ''}`}>
+                      {editable && <td className="att-c-tick"><input type="checkbox" checked={ticked} onChange={() => toggle(s.studentId)} aria-label={`Select ${s.studentName}`} /></td>}
+                      <td className="att-c-roll">{s.rollNo ?? '–'}</td>
+                      <td>
+                        <div className="att-who">
+                          <span className="ta-av" aria-hidden="true">{initialsOf(s.studentName)}</span>
+                          <span><b>{s.studentName}</b><small>{s.admissionNo}{s.leaveSession ? ' · approved leave' : ''}{!v ? ` · FN ${m.fn} / AN ${m.an}: pick one for the day` : ''}{diff ? ' · changed' : ''}</small></span>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="att-seg" role="radiogroup" aria-label={`${SESSION_NAME[session]} attendance of ${s.studentName}`}>
+                          {MARKS.map(([k, label, short]) => (
+                            <button key={k} type="button" role="radio" aria-checked={v === k} disabled={!editable} title={label}
+                              className={v === k ? `on s-${k}` : ''} onClick={() => setOne(s.studentId, both(k))}>
+                              <b>{short === '✓' ? 'P' : short === '✕' ? 'A' : short}</b><span>{label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </td>
+                      <td>
+                        {(v === 'L' || v === 'O' || v === 'A') ? (
+                          <input className="att-reason" maxLength={500} value={m.remarks ?? ''} disabled={!editable} aria-label={`Reason for ${s.studentName}`}
+                            placeholder={v === 'O' ? 'e.g. Zonal sports meet' : v === 'L' ? 'e.g. Fever, leave letter given' : 'Optional, e.g. No information'}
+                            onChange={(e) => setOne(s.studentId, { remarks: e.target.value })} />
+                        ) : <span className="muted small">—</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {list.length === 0 && <tr><td colSpan={5} className="muted center">{q ? `No student matches “${q}”.` : 'No student with this status.'}</td></tr>}
+              </tbody>
+            </table>
+          </div>
 
           {editable && (
-            <section className="smk-bulk">
-              <span className="smk-bulk-label">⚡ Mark everyone as</span>
-              {MARKS.map(([k, label]) => <button key={k} type="button" className={`smk-bulk-btn s-${k}`} onClick={() => setAll(k)}>{label}</button>)}
+            <div className="smk-save att-save">
+              <span><b>{counts.P + counts.O}</b> present · <b>{counts.A}</b> absent{counts.L ? <> · <b>{counts.L}</b> leave</> : null}{changed ? <span className="muted"> · {changed} change{changed > 1 ? 's' : ''} not saved</span> : null}{changedOther ? <span className="muted"> · also {changedOther} {other === 'fn' ? 'FN' : 'AN'} change{changedOther > 1 ? 's' : ''}, saved too</span> : null}</span>
               <div className="spacer" />
-              <input className="search smk-search" placeholder="Find a student" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a student" />
-            </section>
-          )}
-
-          <ul className="smk-list">
-            {shown.map((s) => {
-              const m = marks[s.studentId];
-              if (!m) return null;
-              const v = m[session];
-              const diff = saved[s.studentId] && v !== saved[s.studentId][session];
-              return (
-                <li key={s.studentId} className={`smk-row s-${v} ${diff ? 'diff' : ''}`}>
-                  <span className="smk-roll" title="Roll number">{s.rollNo ?? '–'}</span>
-                  <span className="smk-av" aria-hidden="true">{initialsOf(s.studentName)}</span>
-                  <span className="smk-name"><b>{s.studentName}</b><small>{s.admissionNo}{s.leaveSession ? ' · approved leave' : ''}</small></span>
-                  <div className="smk-pick" role="radiogroup" aria-label={`${SESSION_NAME[session]} attendance of ${s.studentName}`}>
-                    {MARKS.map(([k, label, short]) => (
-                      <button key={k} type="button" role="radio" aria-checked={v === k} disabled={!editable} title={label}
-                        className={v === k ? `on s-${k}` : ''} onClick={() => setOne(s.studentId, { [session]: k })}>
-                        <i aria-hidden="true">{short}</i><span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {(v === 'L' || v === 'O') && (
-                    <input className="smk-reason" maxLength={500} value={m.remarks ?? ''} disabled={!editable} aria-label={`Reason for ${s.studentName}`}
-                      placeholder={v === 'O' ? 'Where? e.g. Zonal sports meet' : 'Reason, e.g. Fever'} onChange={(e) => setOne(s.studentId, { remarks: e.target.value })} />
-                  )}
-                </li>
-              );
-            })}
-            {shown.length === 0 && <li className="muted smk-none">No student matches “{q}”.</li>}
-          </ul>
-
-          {editable && (
-            <div className="smk-save">
-              <span><b>{counts.P + counts.O}</b> present · <b>{counts.A}</b> absent{counts.L ? <> · <b>{counts.L}</b> leave</> : null}{changed ? <span className="muted"> · {changed} change{changed > 1 ? 's' : ''}</span> : null}{changedOther ? <span className="muted"> · also {changedOther} {other === 'fn' ? 'FN' : 'AN'} change{changedOther > 1 ? 's' : ''}, saved too</span> : null}</span>
-              <div className="spacer" />
-              {(changed > 0 || changedOther > 0) && <button type="button" className="btn" onClick={() => setMarks(saved)}>Undo</button>}
-              <button type="button" className="btn primary smk-save-btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Save ${session === 'fn' ? 'FN' : 'AN'} attendance`}</button>
+              {(changed > 0 || changedOther > 0) && <button type="button" className="btn" onClick={() => setMarks(saved)}>Undo changes</button>}
+              <button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Submit ${SESSION_SHORT[session]} attendance`}</button>
             </div>
           )}
         </>
       )}
       {data && !closed && total === 0 && <div className="card mp-empty"><b>No students in this class-section.</b></div>}
       <div className="att-legend muted small">
-        <span><b className="leg s-P">P</b> Present</span><span><b className="leg s-A">A</b> Absent</span><span><b className="leg s-O">OD</b> On Duty, away for the school; counts as present</span><span><b className="leg s-L">L</b> Leave</span>
+        <span><b>P</b> Present</span><span><b>A</b> Absent</span><span><b>OD</b> On Duty: away for the school, counts as present</span><span><b>L</b> Leave</span>
         <span>Present in one session = ½ day, both sessions = 1 day.</span>
       </div>
     </>
@@ -389,23 +446,20 @@ export default function Attendance({ rights }) {
   const years = [...new Set(all.map((x) => x.year))].sort().reverse();
   const inYear = all.filter((x) => x.year === year);
   const classNames = [...new Set(inYear.map((x) => x.cls))].sort(natural);
-  const sections = inYear.filter((x) => x.cls === cls).map((x) => x.sec).sort(natural);
   const current = inYear.find((x) => x.cls === cls && x.sec === sec);
   const csId = current?.id ?? '';
-  const pickClass = (c) => { setCls(c); const s = inYear.filter((x) => x.cls === c).map((x) => x.sec).sort(natural); setSec(s.includes(sec) ? sec : s[0] ?? ''); };
   const pickYear = (y) => { setYear(y); const first = all.filter((x) => x.year === y).sort((a, b) => natural(a.cls, b.cls) || natural(a.sec, b.sec))[0]; setCls(first?.cls ?? ''); setSec(first?.sec ?? ''); };
 
   return (
-    <div className="smk">
-      <div className="page-head">
-        <h2>Student Attendance</h2>
-        <div className="spacer" />
+    <div className="smk att-pro ui-pro">
+      <ProHead kicker="Academics · Attendance" title="Student Attendance"
+        text="Choose the academic year, class, session and date. Mark each student, or select several and apply one status to all of them, then submit.">
         <div className="segmented">
-          <button className={tab === 'mark' ? 'on' : ''} onClick={() => setTab('mark')}>Mark attendance</button>
-          <button className={tab === 'report' ? 'on' : ''} onClick={() => setTab('report')}>Report</button>
-          <button className={tab === 'month' ? 'on' : ''} onClick={() => setTab('month')}>Monthly register</button>
+          <button type="button" className={tab === 'mark' ? 'on' : ''} onClick={() => setTab('mark')}>Mark attendance</button>
+          <button type="button" className={tab === 'report' ? 'on' : ''} onClick={() => setTab('report')}>Report</button>
+          <button type="button" className={tab === 'month' ? 'on' : ''} onClick={() => setTab('month')}>Monthly register</button>
         </div>
-      </div>
+      </ProHead>
       {classes?.length === 0 && (
         <div className="alert info">
           {isTeacher
@@ -415,43 +469,36 @@ export default function Attendance({ rights }) {
       )}
 
       {all.length > 0 && (
-        <section className="smk-steps">
-          <div className="smk-step">
-            <span className="smk-step-no">1</span>
-            <div className="smk-step-body">
-              <div className="smk-step-head"><b>Class</b>
-                {years.length > 1 && <select value={year} onChange={(e) => pickYear(e.target.value)} aria-label="Academic year">{years.map((y) => <option key={y} value={y}>{y}</option>)}</select>}
-              </div>
-              <div className="smk-chips">{classNames.map((c) => <button key={c} type="button" className={`chip ${c === cls ? 'on' : ''}`} onClick={() => pickClass(c)}>{c}</button>)}</div>
-            </div>
-          </div>
-          <div className="smk-step">
-            <span className="smk-step-no">2</span>
-            <div className="smk-step-body">
-              <div className="smk-step-head"><b>Section</b></div>
-              <div className="smk-chips">{sections.map((s) => <button key={s} type="button" className={`chip smk-sec ${s === sec ? 'on' : ''}`} onClick={() => setSec(s)}>{s}</button>)}</div>
-            </div>
-          </div>
+        <section className="att-pick" aria-label="Class, section, date and session">
+          <label className="att-field"><span>1. Academic year</span>
+            <select value={year} onChange={(e) => pickYear(e.target.value)}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select>
+          </label>
+          <label className="att-field att-cs"><span>2. Class</span>
+            <select value={`${cls}|${sec}`} onChange={(e) => { const [c, s] = e.target.value.split('|'); setCls(c); setSec(s); }}>
+              {classNames.map((c) => inYear.filter((x) => x.cls === c).map((x) => x.sec).sort(natural)
+                .map((s) => <option key={`${c}|${s}`} value={`${c}|${s}`}>{c} - {s}</option>))}
+            </select>
+          </label>
           {tab === 'mark' && (
-            <div className="smk-step">
-              <span className="smk-step-no">3</span>
-              <div className="smk-step-body">
-                <div className="smk-step-head"><b>Session</b>
-                  <label className="smk-date">Date <DateInput value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
-                </div>
-                <div className="smk-sessions" role="radiogroup" aria-label="Session">
-                  <button type="button" role="radio" aria-checked={part === 'fn'} className={part === 'fn' ? 'on' : ''} onClick={() => setPart('fn')}><span aria-hidden="true">🌅</span><b>Forenoon</b><small>FN</small></button>
-                  <button type="button" role="radio" aria-checked={part === 'an'} className={part === 'an' ? 'on' : ''} onClick={() => setPart('an')}><span aria-hidden="true">🌇</span><b>Afternoon</b><small>AN</small></button>
-                </div>
-              </div>
-            </div>
+            <>
+              <label className="att-field"><span>3. Session</span>
+                <select value={part} onChange={(e) => setPart(e.target.value)}>
+                  <option value="fn">FN (Forenoon)</option>
+                  <option value="an">AN (Afternoon)</option>
+                  <option value="full">Full Day (FN + AN)</option>
+                </select>
+              </label>
+              <label className="att-field"><span>4. Date</span>
+                <DateInput value={date} max={today()} onChange={(e) => e.target.value && setDate(e.target.value)} />
+              </label>
+            </>
           )}
         </section>
       )}
       {isTeacher && all.length > 0 && <p className="muted small">Showing the classes you are class teacher of, teach in the timetable, or substitute in today.</p>}
 
       {csId && (tab === 'mark'
-        ? <MarkAttendance key={`${csId}-${date}`} csId={csId} session={part} date={date} canEdit={rights.canEdit} title={`${cls} - ${sec}`} />
+        ? <MarkAttendance key={`${csId}-${date}-${part}`} csId={csId} session={part} date={date} canEdit={rights.canEdit} title={`${cls} - ${sec}`} />
         : tab === 'month'
           ? <AttendanceMonthly key={csId} csId={csId} className={current?.name} />
           : <AttendanceReport key={csId} csId={csId} />)}

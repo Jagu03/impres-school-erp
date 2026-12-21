@@ -1,5 +1,6 @@
 import Birthdays from '../components/Birthdays.jsx';
 import BirthdayWish from '../components/BirthdayWish.jsx';
+import { AreaCards, NewsList, QuickActions, currentNews, useSchoolToday, waitingRows } from '../components/SchoolToday.jsx';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
@@ -53,6 +54,8 @@ function AdminDashboard() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [bind, tipNode] = useTip();
+  const today = useSchoolToday();
+  const news = currentNews(today);
 
   useEffect(() => { api.get('/dashboard').then((r) => setData(r.data)).catch((e) => setError(errorText(e))); }, []);
 
@@ -89,8 +92,10 @@ function AdminDashboard() {
       <div className="page-head" style={{ marginBottom: 0 }}>
         <div>
           <h2>Welcome, {session.user.displayName}</h2>
-          <div className="tw:text-sm tw:text-slate-500 tw:mt-1">{session.school.schoolName} · Academic year <b>{c.currentYearName ?? 'not set'}</b></div>
+          <div className="tw:text-sm tw:text-slate-500 tw:mt-1">{session.school.schoolName} · Academic year <b>{c.currentYearName ?? 'not set'}</b> · {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
         </div>
+        <div className="spacer" />
+        <QuickActions />
       </div>
       <Flash error={error} />
       {data && !c.currentYearName && session.user.role === 'Admin' && (
@@ -114,6 +119,64 @@ function AdminDashboard() {
             sub={`${c.discontinuedStudents} discontinued · ${c.tcStudents} TC`} to={link('STUDENT_DISCONTINUE')} />
           <StatCard icon="new" color={SERIES.other} label="New admissions" value={c.newAdmissions} sub={`${c.pendingApplications} applications pending`} to={link('STUDENT_ADMISSION')} />
           <StatCard icon="staff" color="#6250d6" label="Staff" value={c.totalStaff} sub={`${c.teachingStaff} teaching · ${c.nonTeachingStaff} non-teaching`} to={link('STAFF')} />
+        </div>
+
+        {/* ---------- staff, fees, hostel and transport today (components/SchoolToday.jsx) ---------- */}
+        <AreaCards d={today} />
+
+        {/* ---------- to-do + events + announcements + attendance trend ---------- */}
+        <div className="tw:grid tw:grid-cols-1 tw:xl:grid-cols-2 tw:gap-5">
+          {session.user.role !== 'Student' && (
+            <Card title="Needs attention" subtitle="Work waiting across the school">
+              <div className="tw:flex tw:flex-col tw:gap-2">
+                {[
+                  ['Applications to admit', c.pendingApplications, 'STUDENT_ADMISSION'],
+                  ['Lesson plans to review', c.lessonPlansToReview, 'LESSON_PLAN'],
+                  ['Marks to verify', c.marksToVerify, 'MARK_VERIFY'],
+                  ['Upcoming test papers', c.upcomingPapers, 'TEST_SCHEDULE'],
+                  ['Homework open', c.openHomework, 'HOMEWORK'],
+                  ['Sections without attendance', Math.max(0, (c.classSections ?? 0) - (c.sectionsMarked ?? 0)), 'ATTENDANCE'],
+                  ...waitingRows(today),
+                ].map(([label, value, code]) => {
+                  const row = (
+                    <div className="tw:flex tw:items-center tw:gap-3 tw:rounded-lg tw:border tw:border-slate-100 tw:px-3 tw:py-2.5">
+                      <span className="tw:flex-1 tw:text-[13px] tw:text-slate-700">{label}</span>
+                      <span className={`tw:min-w-8 tw:text-center tw:rounded-full tw:px-2 tw:py-0.5 tw:text-xs tw:font-bold ${value ? 'tw:bg-amber-100 tw:text-amber-800' : 'tw:bg-emerald-50 tw:text-emerald-700'}`}>{value ?? 0}</span>
+                    </div>
+                  );
+                  return rights(code) ? <Link key={label} to={`/app/${code.toLowerCase()}`} style={{ color: 'inherit', textDecoration: 'none' }} className="tw:hover:opacity-80">{row}</Link> : <div key={label}>{row}</div>;
+                })}
+              </div>
+            </Card>
+          )}
+
+          <Card title="Upcoming events" subtitle="Next 60 days" action={rights('CALENDAR') && <Link className="btn small" to="/app/calendar">Calendar</Link>}>
+            {data.upcomingEvents.length === 0 && <div className="tw:text-sm tw:text-slate-500">No events in the next 60 days.</div>}
+            <ul style={{ margin: 0, padding: 0, listStyle: 'none' }} className="tw:flex tw:flex-col tw:gap-2">
+              {data.upcomingEvents.map((e) => (
+                <li key={e.eventId} className="tw:flex tw:items-center tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2"
+                  style={{ background: `${e.colorCode || '#888888'}12`, boxShadow: `inset 3px 0 0 ${e.colorCode || '#888'}` }}>
+                  <div className="tw:text-center tw:w-11 tw:shrink-0">
+                    <div className="tw:text-lg tw:font-bold tw:leading-none tw:text-slate-900">{new Date(`${e.startDate}T00:00:00`).getDate()}</div>
+                    <div className="tw:text-[10px] tw:uppercase tw:text-slate-500">{new Date(`${e.startDate}T00:00:00`).toLocaleDateString(undefined, { month: 'short' })}</div>
+                  </div>
+                  <div className="tw:flex-1 tw:min-w-0">
+                    <div className="tw:text-[13px] tw:font-semibold tw:text-slate-900 tw:truncate">{e.isHoliday ? '★ ' : ''}{e.eventTitle}</div>
+                    <div className="tw:text-xs tw:text-slate-500 tw:truncate">
+                      {e.endDate !== e.startDate ? `to ${fmtDate(e.endDate)} · ` : ''}{e.classNames}
+                    </div>
+                  </div>
+                  <TypeBadge name={e.categoryName} color={e.colorCode} />
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          {news && <Card title="Announcements" action={openBtn('ANNOUNCEMENT')} subtitle="Showing to the school now"><NewsList rows={news} /></Card>}
+
+          <Card title="Attendance trend" action={openBtn('ATTENDANCE')} subtitle={`Present % on the last ${data.attendanceTrend.length} days attendance was taken`}>
+            <TrendChart rows={data.attendanceTrend} bind={bind} />
+          </Card>
         </div>
 
         {/* ---------- capacity + gender + attendance today ---------- */}
@@ -176,8 +239,8 @@ function AdminDashboard() {
 
         {/* ---------- stages ---------- */}
         <Card title="Students by stage" action={openBtn('STUDENT_RECORD')} subtitle="Total students enrolled in each school stage this year">
-          <div className="tw:grid tw:grid-cols-2 tw:md:grid-cols-3 tw:xl:grid-cols-6 tw:gap-3">
-            {stages.map((s) => (
+          <div className="tw:grid tw:gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+            {stages.filter((s) => s.classes).map((s) => (
               <div key={s.key} className={`tw:rounded-lg tw:border tw:p-3 ${s.classes ? 'tw:border-slate-200' : 'tw:border-dashed tw:border-slate-200 tw:opacity-60'}`}>
                 <div className="tw:text-[13px] tw:font-semibold tw:text-slate-800">{s.label}</div>
                 <div className="tw:text-xs tw:text-slate-500">{s.range}</div>
@@ -188,7 +251,7 @@ function AdminDashboard() {
                 <div className="tw:text-xs tw:text-slate-500 tw:mt-1.5">{s.sections} section{s.sections === 1 ? '' : 's'} · {s.capacity} seats</div>
               </div>
             ))}
-            <div className="tw:rounded-lg tw:p-3 tw:bg-slate-900 tw:text-white">
+            <div className="tw:rounded-lg tw:p-3 dsh-all">
               <div className="tw:text-[13px] tw:font-semibold">All stages</div>
               <div className="tw:text-xs tw:opacity-70">Total enrolled</div>
               <div className="tw:text-2xl tw:font-bold tw:mt-1">{c.enrolledStudents}</div>
@@ -248,58 +311,6 @@ function AdminDashboard() {
             </Card>
           )}
         </div>
-
-        {/* ---------- attendance trend + to-do + events ---------- */}
-        <div className="tw:grid tw:grid-cols-1 tw:xl:grid-cols-3 tw:gap-5">
-          <Card title="Attendance trend" action={openBtn('ATTENDANCE')} subtitle={`Present % on the last ${data.attendanceTrend.length} days attendance was taken`}>
-            <TrendChart rows={data.attendanceTrend} bind={bind} />
-          </Card>
-
-          {session.user.role !== 'Student' && (
-            <Card title="Needs attention" subtitle="Work waiting across the school">
-              <div className="tw:flex tw:flex-col tw:gap-2">
-                {[
-                  ['Applications to admit', c.pendingApplications, 'STUDENT_ADMISSION'],
-                  ['Lesson plans to review', c.lessonPlansToReview, 'LESSON_PLAN'],
-                  ['Marks to verify', c.marksToVerify, 'MARK_VERIFY'],
-                  ['Upcoming test papers', c.upcomingPapers, 'TEST_SCHEDULE'],
-                  ['Homework open', c.openHomework, 'HOMEWORK'],
-                  ['Sections without attendance', Math.max(0, (c.classSections ?? 0) - (c.sectionsMarked ?? 0)), 'ATTENDANCE'],
-                ].map(([label, value, code]) => {
-                  const row = (
-                    <div className="tw:flex tw:items-center tw:gap-3 tw:rounded-lg tw:border tw:border-slate-100 tw:px-3 tw:py-2.5">
-                      <span className="tw:flex-1 tw:text-[13px] tw:text-slate-700">{label}</span>
-                      <span className={`tw:min-w-8 tw:text-center tw:rounded-full tw:px-2 tw:py-0.5 tw:text-xs tw:font-bold ${value ? 'tw:bg-amber-100 tw:text-amber-800' : 'tw:bg-emerald-50 tw:text-emerald-700'}`}>{value ?? 0}</span>
-                    </div>
-                  );
-                  return rights(code) ? <Link key={label} to={`/app/${code.toLowerCase()}`} style={{ color: 'inherit', textDecoration: 'none' }} className="tw:hover:opacity-80">{row}</Link> : <div key={label}>{row}</div>;
-                })}
-              </div>
-            </Card>
-          )}
-
-          <Card title="Upcoming events" subtitle="Next 60 days" action={rights('CALENDAR') && <Link className="btn small" to="/app/calendar">Calendar</Link>}>
-            {data.upcomingEvents.length === 0 && <div className="tw:text-sm tw:text-slate-500">No events in the next 60 days.</div>}
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none' }} className="tw:flex tw:flex-col tw:gap-2">
-              {data.upcomingEvents.map((e) => (
-                <li key={e.eventId} className="tw:flex tw:items-center tw:gap-3 tw:rounded-lg tw:px-3 tw:py-2"
-                  style={{ background: `${e.colorCode || '#888888'}12`, boxShadow: `inset 3px 0 0 ${e.colorCode || '#888'}` }}>
-                  <div className="tw:text-center tw:w-11 tw:shrink-0">
-                    <div className="tw:text-lg tw:font-bold tw:leading-none tw:text-slate-900">{new Date(`${e.startDate}T00:00:00`).getDate()}</div>
-                    <div className="tw:text-[10px] tw:uppercase tw:text-slate-500">{new Date(`${e.startDate}T00:00:00`).toLocaleDateString(undefined, { month: 'short' })}</div>
-                  </div>
-                  <div className="tw:flex-1 tw:min-w-0">
-                    <div className="tw:text-[13px] tw:font-semibold tw:text-slate-900 tw:truncate">{e.isHoliday ? '★ ' : ''}{e.eventTitle}</div>
-                    <div className="tw:text-xs tw:text-slate-500 tw:truncate">
-                      {e.endDate !== e.startDate ? `to ${fmtDate(e.endDate)} · ` : ''}{e.classNames}
-                    </div>
-                  </div>
-                  <TypeBadge name={e.categoryName} color={e.colorCode} />
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </div>
       </>}
     </div>
   );
@@ -319,7 +330,7 @@ function TrendChart({ rows, bind }) {
         ))}
         <div className="tw:absolute tw:left-8 tw:right-0 tw:top-0 tw:flex tw:items-end tw:gap-2" style={{ height: H }}>
           {rows.map((r) => (
-            <div key={r.attendanceDate} className="tw:flex-1 tw:h-full tw:flex tw:flex-col tw:justify-end tw:items-center tw:group"
+            <div key={r.attendanceDate} className="tw:flex-1 tw:min-w-0 tw:h-full tw:flex tw:flex-col tw:justify-end tw:items-center tw:group"
               {...bind(<><b>{fmtDate(r.attendanceDate)}</b>: {r.presentPercent}% present<br />Present {r.present} · Absent {r.absent} · Leave {r.onLeave} · Half {r.halfDay}</>)}>
               <span className="tw:text-[10px] tw:text-slate-600 tw:mb-0.5 tw:opacity-0 tw:group-hover:opacity-100">{r.presentPercent}%</span>
               <div className="tw:w-full tw:max-w-7 tw:rounded-t" style={{ height: `${(r.presentPercent / 100) * H}px`, background: BLUE }} />
@@ -327,10 +338,10 @@ function TrendChart({ rows, bind }) {
           ))}
         </div>
         <div className="tw:absolute tw:left-8 tw:right-0 tw:flex tw:gap-2" style={{ top: H + 6 }}>
-          {rows.map((r) => <div key={r.attendanceDate} className="tw:flex-1 tw:text-center tw:text-[10px] tw:text-slate-500">{fmtDate(r.attendanceDate).slice(0, 5)}</div>)}
+          {rows.map((r) => <div key={r.attendanceDate} className="tw:flex-1 tw:min-w-0 tw:overflow-hidden tw:text-center tw:text-[10px] tw:text-slate-500">{fmtDate(r.attendanceDate).slice(0, 5)}</div>)}
         </div>
       </div>
-      <details className="tw:mt-2 tw:text-xs">
+      <details className="tw:mt-2 tw:text-xs tw:overflow-x-auto">
         <summary className="tw:cursor-pointer tw:text-slate-500">Show as table</summary>
         <table className="tw:mt-2">
           <thead><tr><th>Date</th><th className="right">Present</th><th className="right">Absent</th><th className="right">Leave</th><th className="right">Half</th><th className="right">%</th></tr></thead>

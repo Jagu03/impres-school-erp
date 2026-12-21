@@ -1,9 +1,10 @@
+import { alertText } from './GpsAlerts.jsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import Drawer from './Drawer.jsx';
-import { fmtDate, isoDate } from '../format.js';
+import { fmtDate, fmtDateTime, isoDate } from '../format.js';
 
 /*
  * Top bar, right side, for staff and admin logins:
@@ -89,45 +90,72 @@ const plural = (n, w) => `${n} ${w}${Number(n) === 1 ? '' : 's'}`;
 
 /** Where notifications come from. Each source is read only when the login has its screen. */
 const SOURCES = [
-  { code: 'HOSTEL_STUDENT_LEAVE', kind: 'Hostel leave', icon: '🏠', url: '/hostel-ops/leave', params: () => ({ status: 'Pending' }),
+  { code: 'HOSTEL_STUDENT_LEAVE', dept: 'hostel', kind: 'Hostel leave', icon: '🏠', url: '/hostel-ops/leave', params: () => ({ status: 'Pending' }),
     pick: (d) => pending(d?.rows).map((r) => ({ id: r.studentLeaveId, when: r.createdDateTime, title: `${r.studentName} asked for hostel leave`,
       sub: `${r.classSectionName ?? ''} · ${r.hostelName ?? ''} · from ${fmtDate(r.fromDateTime)}` })) },
-  { code: 'HOSTEL_LEAVE_APPROVAL', kind: 'Warden leave', icon: '🛏️', url: '/hostel-staff/leave',
+  { code: 'HOSTEL_LEAVE_APPROVAL', dept: 'hostel', kind: 'Warden leave', icon: '🛏️', url: '/hostel-staff/leave',
     pick: (d) => pending(d).map((r) => ({ id: r.wardenLeaveId, when: r.createdDateTime, title: `${r.wardenName} asked for leave`,
       sub: `${r.hostelName ?? ''} · ${plural(r.days, 'day')} from ${fmtDate(r.fromDate)}` })) },
-  { code: 'LEAVE_APPROVAL', kind: 'Staff leave', icon: '🧑‍🏫', url: '/leave/requests',
+  { code: 'LEAVE_APPROVAL', dept: 'school', kind: 'Staff leave', icon: '🧑‍🏫', url: '/leave/requests',
     pick: (d) => pending(d).map((r) => ({ id: r.leaveRequestId, when: r.createdDateTime, title: `${r.staffName} asked for ${r.leaveTypeName ?? 'leave'}`,
       sub: `${r.designation ?? ''} · ${plural(r.totalDays, 'day')} from ${fmtDate(r.fromDate)}` })) },
-  { code: 'STUDENT_LEAVE', kind: 'Student leave', icon: '🎒', url: '/student-leave',
+  { code: 'STUDENT_LEAVE', dept: 'school', kind: 'Student leave', icon: '🎒', url: '/student-leave',
     pick: (d) => (d?.mode === 'student' ? [] : pending(d?.rows)).map((r) => ({ id: r.studentLeaveRequestId, when: r.createdDateTime, title: `${r.studentName} asked for leave`,
       sub: `${r.classSectionName ?? ''} · ${r.leaveCategory ?? ''} · from ${fmtDate(r.fromDate)}` })) },
-  { code: 'SUGGESTION', kind: 'Suggestion', icon: '💡', url: '/suggestions',
+  { code: 'SUGGESTION', dept: 'school', kind: 'Suggestion', icon: '💡', url: '/suggestions',
     pick: (d) => (d?.isAdmin ? (d.rows ?? []) : []).filter((r) => r.status === 'Open' && !r.isDeleted).map((r) => {
       const complaint = r.category === 'Problem';
       return { id: r.suggestionId, when: r.createdDateTime, kind: complaint ? 'Complaint' : 'Suggestion', icon: complaint ? '📣' : '💡',
         title: r.title, sub: `${complaint ? 'Complaint' : r.category} from ${r.createdByName ?? 'a user'}${r.createdByRole ? ` (${r.createdByRole})` : ''}` };
     }) },
-  { code: 'TRANSPORT_INCIDENT', kind: 'Transport incident', icon: '🚌', url: '/transport/incidents', params: () => ({ from: daysAgo(30), to: isoDate() }),
+  { code: 'TRANSPORT_INCIDENT', dept: 'transport', kind: 'Transport incident', icon: '🚌', url: '/transport/incidents', params: () => ({ from: daysAgo(30), to: isoDate() }),
     pick: (d) => (Array.isArray(d) ? d : []).filter((r) => r.status !== 'Closed').map((r) => ({ id: r.incidentId, when: r.createdDateTime ?? r.incidentDateTime,
       title: `${r.incidentType ?? 'Incident'} · ${r.vehicleName ?? r.registrationNo ?? ''}`, sub: `${r.severity ? `${r.severity} · ` : ''}${r.status} · ${fmtDate(r.incidentDateTime)}` })) },
-  // transport office: students marked "not picked up / not on the bus" today (components/TripBoarding.jsx)
-  { code: 'TRANSPORT_LIVE_MAP', kind: 'Not picked up', icon: '🚏', url: '/transport/boarding/alerts',
+  // transport office: over speed, off route, trip not started (components/GpsAlerts.jsx, 43_TransportGpsAlerts.sql)
+  { code: 'TRANSPORT_LIVE_MAP', dept: 'transport', kind: 'Bus GPS', icon: '🚨', url: '/transport/gps/alerts',
+    pick: (d) => (Array.isArray(d) ? d : []).map((r) => ({ id: r.alertKey, when: r.lastAt ?? r.startedAt, ...alertText(r) })) },  // transport office: students marked "not picked up / not on the bus" today (components/TripBoarding.jsx)
+  { code: 'TRANSPORT_LIVE_MAP', dept: 'transport', kind: 'Not picked up', icon: '🚏', url: '/transport/boarding/alerts',
     pick: (d) => (Array.isArray(d) ? d : []).map((r) => ({ id: r.tripBoardingId, when: r.markedAt,
       title: `${r.studentName} was ${r.session === 'Evening' ? 'not on the bus' : 'not picked up'}`,
       sub: `${r.stopName} · ${r.routeCode} · ${r.vehicleName ?? r.registrationNo ?? ''}${r.classSectionName ? ` · ${r.classSectionName}` : ''}` })) },
   // Medical Register: open records that are serious, went to hospital, or whose parent is not told yet
-  { code: 'MEDICAL_REGISTER', kind: 'Medical', icon: '🩺', url: '/medical', params: () => ({ openOnly: true }),
+  { code: 'MEDICAL_REGISTER', dept: 'school', kind: 'Medical', icon: '🩺', url: '/medical', params: () => ({ openOnly: true }),
     pick: (d) => (Array.isArray(d) ? d : []).filter((r) => r.severity === 'Serious' || r.outcome === 'Hospital' || !r.parentInformed).map((r) => ({ id: r.medicalIncidentId, when: r.incidentDateTime,
       title: `${r.studentName}: ${r.issue}${r.outcome === 'Hospital' ? ' (hospital)' : r.severity === 'Serious' ? ' (serious)' : ''}`,
       sub: `${r.classSectionName ?? ''}${r.parentInformed ? '' : ' · parent not told yet'}` })) },
+  // hostel warden / admin: every check-out and check-in at the hostel gate since yesterday (Gate register)
+  { code: 'HOSTEL_GATE', dept: 'hostel', kind: 'Hostel gate', icon: '🚪', url: '/hostel-ops/gate', params: () => ({ since: daysAgo(1) }),
+    pick: (d) => (d?.rows ?? []).flatMap((r) => {
+      const where = `${r.hostelName ?? ''}${r.roomNo ? ` · Room ${r.roomNo}` : ''}${r.classSectionName ? ` · ${r.classSectionName}` : ''}`;
+      const out = { id: `o-${r.movementId}`, when: r.outTime, title: `${r.studentName} ${r.studentLeaveId ? 'went out on leave' : 'checked out of the hostel'}`,
+        sub: `${where}${r.purpose ? ` · ${r.purpose}` : ''}${r.expectedReturn ? ` · back by ${fmtDateTime(r.expectedReturn)}` : ''}` };
+      const since = new Date(`${daysAgo(1)}T00:00:00`);
+      const list = new Date(r.outTime) >= since ? [out] : [];   // an older check-out is not news; its check-in today is
+      if (r.inTime) list.push({ id: `i-${r.movementId}`, when: r.inTime, title: `${r.studentName} checked back in`, sub: where });
+      return list;
+    }) },
   // student: their bus today (picked up / dropped / not picked up)
-  { code: 'MY_TRANSPORT', kind: 'School bus', icon: '🚌', url: '/transport/boarding/mine',
+  { code: 'MY_TRANSPORT', dept: 'personal', kind: 'School bus', icon: '🚌', url: '/transport/boarding/mine',
     pick: (d) => (d?.trips ?? []).filter((t) => t.markedAt).map((t) => ({ id: `${t.tripId}-${t.boardingStatus}`, when: t.markedAt,
       title: t.boardingStatus === 'Missed' ? `Marked ${t.session === 'Evening' ? 'not on the bus' : 'not picked up'} at ${t.stopName}`
         : t.boardingStatus === 'Dropped' ? `Dropped at ${t.stopName}` : `Picked up at ${t.stopName}`,
       sub: `${t.session} · ${t.routeCode} · ${t.vehicleName ?? ''}` })) },
 ];
 const REFRESH_MS = 120000;
+
+/**
+ * Departments a role may see in the bell (User Notification Requirements 3-5): hostel roles see only hostel notices,
+ * transport roles only transport notices. Other roles (Admin, Principal, office…) see every notice their screens allow.
+ * 'personal' notices (a student's own alerts, own bus) are always shown.
+ */
+const ROLE_DEPTS = [
+  [/warden|hostel/i, ['hostel']],
+  [/transport|driver|attendant|conductor/i, ['transport']],
+];
+export function bellDepartments(role) {
+  const hit = ROLE_DEPTS.find(([re]) => re.test(String(role ?? '')));
+  return hit ? hit[1] : null;   // null = all departments
+}
 
 function ago(when) {
   const t = new Date(when).getTime();
@@ -151,7 +179,10 @@ export function NotifyBell({ session }) {
   const seenKey = `erp.notify.seen.${session.school.schoolCode}.${session.user.userId}`;
   const [seen, setSeen] = useState(() => { try { return Number(localStorage.getItem(seenKey)) || 0; } catch { return 0; } });
   const codes = useMemo(() => new Set((session.menu ?? []).map((m) => m.screenCode)), [session.menu]);
-  const sources = useMemo(() => SOURCES.filter((s) => codes.has(s.code)), [codes]);
+  const depts = bellDepartments(session.user.role);
+  const sources = useMemo(() => SOURCES.filter((s) => codes.has(s.code) && (!depts || s.dept === 'personal' || depts.includes(s.dept))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [codes, depts?.join()]);
   const prevUnread = useRef(0);
 
   const load = useCallback(async () => {

@@ -88,6 +88,7 @@ public class TransportMyTripController(SchoolDb db, IMemoryCache cache) : Contro
         p.Add("Saved", dbType: System.Data.DbType.Int32, direction: System.Data.ParameterDirection.Output);
         var r = await db.MergeAsync("Transport.MergeTripPoints", p);
         if (!r.Ok && r.Message.StartsWith("NO_TRIP:")) return Conflict(new { code = "NO_TRIP", message = r.Message[8..].Trim() });
+        if (r.Ok) await GpsAlertCheck.RunAsync(db, staffId: staffId);   // over speed / off route (43_TransportGpsAlerts.sql)
         return r.Ok ? Ok(new { saved = r.Get<int>("Saved") }) : BadRequest(new { message = r.Message });
     }
 }

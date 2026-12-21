@@ -459,63 +459,82 @@ export function HostelStudentAttendance({ rights }) {
 
   // plain render function (not a component) so the remark box keeps focus while typing
   const studentRow = (r, showRoom = false) => (
-    <div key={r.studentId} className={`att-student ${r.status ? `is-${r.status.toLowerCase()}` : ''} ${r.status !== r.saved ? 'changed' : ''} ${showBulk ? 'tickable' : ''} ${ticked.has(r.studentId) ? 'ticked' : ''}`}>
-      {canEdit && showBulk && <input type="checkbox" className="bk-box" checked={ticked.has(r.studentId)} onChange={(e) => tick([r.studentId], e.target.checked)} aria-label={`Tick ${r.studentName}`} />}
+    <div key={r.studentId} className={`hsa-row ${r.status ? `is-${r.status.toLowerCase()}` : ''} ${r.status !== r.saved ? 'changed' : ''} ${ticked.has(r.studentId) ? 'ticked' : ''}`}>
+      {canEdit && showBulk && <input type="checkbox" className="hsa-tick" checked={ticked.has(r.studentId)} onChange={(e) => tick([r.studentId], e.target.checked)} aria-label={`Tick ${r.studentName}`} />}
       <StudentAvatar id={r.studentId} name={r.studentName} gender={r.gender} photoPath={r.photoPath} size={40} />
-      <div className="att-who">
+      <div className="hsa-who">
         <b>{r.studentName}</b>
-        <span className="muted small">{showRoom ? `${r.hostelName} · Room ${r.roomNo} · ` : ''}Bed {r.bedNo} · {r.classSectionName ?? ''}{r.rollNo != null ? ` · Roll ${r.rollNo}` : ''}</span>
-        {(r.onLeave || r.outNow) && <span className="small">{r.onLeave && <span className="status s-warn">Approved leave</span>} {r.outNow && <span className="status s-info">Out at the gate</span>}</span>}
+        <span>{showRoom ? `${r.hostelName} · Room ${r.roomNo} · ` : ''}Bed {r.bedNo} · {r.classSectionName ?? ''}</span>
+        {(r.onLeave || r.outNow) && <span className="hsa-flag">{r.onLeave ? 'On approved leave' : 'Went out at the gate'}</span>}
       </div>
       {canEdit ? (
-        <div className="att-marks" role="group" aria-label={`Attendance of ${r.studentName}`}>
+        <div className="hsa-marks" role="group" aria-label={`Attendance of ${r.studentName}`}>
           {MARKS.map(([s, letter, tone]) => (
-            <button key={s} type="button" title={s} aria-pressed={r.status === s} className={`att-mark t-${tone} ${r.status === s ? 'on' : ''}`} onClick={() => set(r.studentId, { status: r.status === s ? '' : s })}>{letter}</button>
+            <button key={s} type="button" title={s} aria-pressed={r.status === s} className={`hsa-mark t-${tone} ${r.status === s ? 'on' : ''}`}
+              onClick={() => set(r.studentId, { status: r.status === s ? '' : s })}>
+              <span className="hsa-w">{s}</span><span className="hsa-l">{letter}</span>
+            </button>
           ))}
         </div>
       ) : <Status value={r.status} />}
-      {canEdit && (r.status === 'Absent' || r.remarks) && <input className="att-remark" value={r.remarks} maxLength={300} placeholder="Remark (e.g. reason)" onChange={(e) => set(r.studentId, { remarks: e.target.value })} aria-label="Remarks" />}
+      {canEdit && (r.status === 'Absent' || r.remarks) && <input className="hsa-remark" value={r.remarks} maxLength={300} placeholder="Reason (optional)" onChange={(e) => set(r.studentId, { remarks: e.target.value })} aria-label="Remarks" />}
     </div>
   );
 
+  const marked = all.length - count('');
+  const CARDS = [['Present', 'Present', 'ok'], ['Absent', 'Absent', 'bad'], ['Leave', 'On leave', 'warn'], ['Out', 'Out', 'info'], ['none', 'Not marked', 'none']];
+
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="green" title="Hostel Student Attendance" text="Daily roll call. Tap a letter for each student (tap again to clear), or mark a whole room present in one go. Students on approved leave or out at the gate are filled in for you."
-        art={<svg width="72" height="72" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#dcfce7" /><rect x="16" y="12" width="32" height="42" rx="5" fill="#fff" stroke="#16a34a" strokeWidth="2.5" /><rect x="25" y="8" width="14" height="8" rx="3" fill="#16a34a" />{[24, 33, 42].map((y) => <g key={y}><path d={`M21 ${y}l3 3 5-6`} stroke="#16a34a" strokeWidth="2.5" fill="none" strokeLinecap="round" /><rect x="32" y={y - 1} width="11" height="3" rx="1.5" fill="#bbf7d0" /></g>)}</svg>}>
-        <div className="att-progress">
-          <div className="att-ring" style={{ '--p': pct }}><b>{pct}%</b><span>marked</span></div>
-          <div className="att-counts">
-            {MARKS.map(([s, , tone]) => <button key={s} type="button" className={`att-count t-${tone} ${only === s ? 'on' : ''}`} onClick={() => setOnly(only === s ? '' : s)}><b>{count(s)}</b>{s}</button>)}
-            <button type="button" className={`att-count t-none ${only === 'none' ? 'on' : ''}`} onClick={() => setOnly(only === 'none' ? '' : 'none')}><b>{count('')}</b>Not marked</button>
-          </div>
+    <div className="hostel-page hsa">
+      <header className="hsa-head">
+        <div>
+          <h2>Hostel Student Attendance</h2>
+          <p>Daily roll call. Tap a status for each student, then press <b>Save</b>. Students on leave or out at the gate are filled in for you.</p>
         </div>
-      </HostelBanner>
-      <ol className="att-steps">
-        <li className={rows ? 'done' : 'now'}><b>1</b> Pick the day and hostel</li>
-        <li className={count('') === 0 && all.length ? 'done' : rows ? 'now' : ''}><b>2</b> Tap P / A / L / O for each student</li>
-        <li className={!dirty && (savedAt || all.some((r) => r.saved)) ? 'done' :dirty && count('') === 0 ? 'now' : ''}><b>3</b> Save the roll call</li>
-      </ol>
-      <div className="att-key small"><span><i className="t-ok">P</i> Present</span><span><i className="t-bad">A</i> Absent</span><span><i className="t-warn">L</i> On leave</span><span><i className="t-info">O</i> Out (outing, hospital…)</span></div>
-      <div className="page-head">
-        <div className="seg">
-          <button type="button" onClick={() => step(-1)} aria-label="Previous day">‹</button>
+        <div className="hsa-date">
+          <button type="button" className="btn" onClick={() => step(-1)} aria-label="Previous day">‹</button>
           <DateInput value={date} max={isoDate()} onChange={(e) => changeDate(e.target.value)} />
-          <button type="button" onClick={() => step(1)} disabled={date >= isoDate()} aria-label="Next day">›</button>
+          <button type="button" className="btn" onClick={() => step(1)} disabled={date >= isoDate()} aria-label="Next day">›</button>
+          {date !== isoDate() && <button type="button" className="btn" onClick={() => changeDate(isoDate())}>Today</button>}
         </div>
-        {date !== isoDate() && <button type="button" className="btn small" onClick={() => changeDate(isoDate())}>Today</button>}
-        <div className="bed-legend">
-          <button type="button" className={`chip ${hostel === '' ? 'on' : ''}`} onClick={() => setHostel('')}>All hostels</button>
-          {hostels.map((h) => <button key={h} type="button" className={`chip ${hostel === h ? 'on' : ''}`} onClick={() => setHostel(h)}>{h}</button>)}
+      </header>
+
+      {all.length > 0 && (
+        <section className="hsa-summary">
+          <div className="hsa-progress">
+            <div><b>{marked}</b> of <b>{all.length}</b> students marked</div>
+            <div className="hsa-bar"><i style={{ width: `${pct}%` }} /></div>
+          </div>
+          <div className="hsa-cards">
+            {CARDS.map(([k, label, tone]) => {
+              const n = k === 'none' ? count('') : count(k);
+              return (
+                <button key={k} type="button" className={`hsa-card t-${tone} ${only === k ? 'on' : ''}`} onClick={() => setOnly(only === k ? '' : k)} aria-pressed={only === k} title={`Show only: ${label}`}>
+                  <b>{n}</b><span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <div className="hsa-tools">
+        {hostels.length > 1 && (
+          <select value={hostel} onChange={(e) => setHostel(e.target.value)} aria-label="Hostel">
+            <option value="">All hostels</option>
+            {hostels.map((h) => <option key={h} value={h}>{h}</option>)}
+          </select>
+        )}
+        <input className="search" placeholder="Search student or room" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="segmented" role="group" aria-label="View">
+          <button type="button" className={mode === 'rooms' ? 'on' : ''} onClick={() => pickMode('rooms')}>By room</button>
+          <button type="button" className={mode === 'list' ? 'on' : ''} onClick={() => pickMode('list')}>One list</button>
         </div>
-        <input className="search" placeholder="Search name, admission no, room…" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      <div className="page-head">
-        <div className="seg" role="group" aria-label="View"><button type="button" className={mode === 'rooms' ? 'on' : ''} onClick={() => pickMode('rooms')}>By room</button><button type="button" className={mode === 'list' ? 'on' : ''} onClick={() => pickMode('list')}>One list</button></div>
-        {mode === 'rooms' && <label className="check small"><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> Hide rooms already marked</label>}
-        {canEdit && shown.some((r) => !r.status) && (only || q || hostel) && <button type="button" className="btn small" onClick={() => markMany(shown.map((r) => r.studentId), 'Present')}>Mark these {shown.filter((r) => !r.status).length} present</button>}
-        {only && <span className="tile-filter">Showing: <b>{only === 'none' ? 'Not marked' : only}</b> <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all</button></span>}
+        {mode === 'rooms' && <label className="check small"><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> Hide finished rooms</label>}
         <div className="spacer" />
-        {canEdit && all.length > 0 && <button type="button" className={`btn ${showBulk ? 'primary' : ''}`} onClick={() => { setShowBulk(!showBulk); if (showBulk) setTicked(new Set()); }} aria-pressed={showBulk}>⚡ Bulk attendance</button>}
+        {only && <button type="button" className="btn small" onClick={() => setOnly('')}>Show everyone</button>}
+        {canEdit && shown.some((r) => !r.status) && (only || q || hostel) && <button type="button" className="btn small" onClick={() => markMany(shown.map((r) => r.studentId), 'Present')}>Mark these {shown.filter((r) => !r.status).length} present</button>}
+        {canEdit && all.length > 0 && <button type="button" className={`btn small ${showBulk ? 'primary' : ''}`} onClick={() => { setShowBulk(!showBulk); if (showBulk) setTicked(new Set()); }} aria-pressed={showBulk}>Select many</button>}
       </div>
       {canEdit && showBulk && all.length > 0 && (
         <BulkAttendance noun="student" ticked={ticked.size} total={all.length} statuses={MARKS.map(([s, l, t]) => [s, s, l, t])}
@@ -525,38 +544,36 @@ export function HostelStudentAttendance({ rights }) {
       {rows && !all.length && <div className="card muted center">No students stayed in a hostel on {fmtDate(date)}.</div>}
       {!rows && <div className="card muted center">Loading…</div>}
       {mode === 'rooms' ? (
-        <div className="att-rooms">
+        <div className="hsa-rooms">
           {rooms.map((room) => {
             const n = room.students.filter((s) => s.status).length, total = room.students.length;
             return (
-              <section key={room.key} className={`card att-room ${n === total ? 'complete' : ''}`}>
+              <section key={room.key} className={`hsa-room ${n === total ? 'complete' : ''}`}>
                 <header>
-                  {canEdit && showBulk && <input type="checkbox" className="bk-box" checked={room.students.every((s) => ticked.has(s.studentId))} onChange={(e) => tick(room.students.map((s) => s.studentId), e.target.checked)} aria-label={`Tick room ${room.roomNo}`} title="Tick the whole room" />}
-                  <BlockFloorThumb blockFloor={room.blockFloor} type={room.hostelType} size={38} />
-                  <div><b>Room {room.roomNo}</b><span className="muted small">{room.hostelName}</span></div>
-                  <span className="att-room-n">{n === total ? '✓ ' : ''}{n}/{total}</span>
+                  {canEdit && showBulk && <input type="checkbox" className="hsa-tick" checked={room.students.every((s) => ticked.has(s.studentId))} onChange={(e) => tick(room.students.map((s) => s.studentId), e.target.checked)} aria-label={`Tick room ${room.roomNo}`} title="Tick the whole room" />}
+                  <div className="hsa-room-name"><b>Room {room.roomNo}</b><span>{room.hostelName}{room.blockFloor ? ` · ${room.blockFloor}` : ''}</span></div>
+                  <span className={`hsa-room-n ${n === total ? 'done' : ''}`}>{n === total ? 'Done' : `${n} / ${total}`}</span>
                   {canEdit && n < total && <button type="button" className="btn small" onClick={() => markMany(room.students.map((s) => s.studentId), 'Present')}>All present</button>}
                 </header>
-                <div className="att-room-bar"><i style={{ width: `${(n / total) * 100}%` }} /></div>
                 {room.students.map((r) => studentRow(r))}
               </section>
             );
           })}
-          {rows && all.length > 0 && !rooms.length && <div className="card muted center">{hideDone ? '✅ Every room is marked.' : 'No students match.'}</div>}
+          {rows && all.length > 0 && !rooms.length && <div className="card muted center">{hideDone ? 'Every room is marked.' : 'No students match.'}</div>}
         </div>
       ) : (
-        <div className="card att-list">
+        <div className="hsa-room hsa-list">
           {shown.map((r) => studentRow(r, true))}
           {rows && all.length > 0 && !shown.length && <div className="muted center" style={{ padding: 16 }}>No students match.</div>}
         </div>
       )}
       {canEdit && rows && all.length > 0 && (
-        <div className={`att-savebar ${dirty ? 'dirty' : ''}`}>
-          <span>{dirty ? <><b>{changed}</b> change{changed === 1 ? '' : 's'} not saved yet</> : savedAt ? <>✅ Saved at {savedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</> : all.some((r) => r.saved) ? `✅ Roll call of ${fmtDate(date)} is saved` : 'Roll call not taken yet'} · <b>{count('')}</b> not marked</span>
+        <div className={`att-savebar hsa-save ${dirty ? 'dirty' : ''}`}>
+          <span>{dirty ? <><b>{changed}</b> change{changed === 1 ? '' : 's'} not saved yet</> : savedAt ? <>Saved at {savedAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</> : all.some((r) => r.saved) ? `Roll call of ${fmtDate(date)} is saved` : 'Roll call not taken yet'} · <b>{count('')}</b> not marked</span>
           <div className="spacer" />
           {dirty && <button type="button" className="btn" onClick={undo}>Undo</button>}
           {count('') > 0 && <button type="button" className="btn" onClick={() => markMany(all.map((r) => r.studentId), 'Present')}>Mark the rest present ({count('')})</button>}
-          <button type="button" className="btn primary" onClick={save} disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save roll call'}</button>
+          <button type="button" className="btn primary" onClick={save} disabled={busy || !dirty}>{busy ? 'Saving…' : 'Save'}</button>
         </div>
       )}
     </div>

@@ -5,7 +5,6 @@ import { Flash, confirm } from '../components/alerts.jsx';
 import { useLookups } from '../components/MasterPage.jsx';
 import { fmtDate } from '../format.js';
 
-const COLORS = ['#2457c5', '#1f8a4c', '#b7791f', '#7b4fc4', '#c4372f', '#0f8b8d', '#c2410c', '#4f46e5'];
 const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 /**
@@ -13,8 +12,8 @@ const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((w) =>
  * A student has exactly one row per group per year (SchoolAcad.StudentElectiveSubjectMapping), so changing
  * Tamil to Hindi moves the student instead of adding them to a second subject.
  *
- * Layout: group tabs -> one card per option subject (count + share, click to filter) -> student list with one-click
- * subject buttons, multi-select for bulk assignment, and a save bar that shows the unsaved changes.
+ * Layout (same as the attendance screens): class and group -> one count card per subject (click to filter) -> student list
+ * with one-tap subject buttons, tick several to assign together, and a save bar that shows the unsaved changes.
  */
 export default function StudentElectives({ rights }) {
   const lookups = useLookups(['class-sections']);
@@ -58,8 +57,7 @@ export default function StudentElectives({ rights }) {
   useEffect(() => { setFilter('all'); setQ(''); }, [groupId]);
 
   const group = groups?.find((g) => String(g.electiveGroupId) === groupId);
-  const options = useMemo(() => (group?.options ?? []).map((o, i) => ({ ...o, color: COLORS[i % COLORS.length] })), [group]);
-  const colorOf = (id) => options.find((o) => o.subjectId === id)?.color;
+  const options = useMemo(() => group?.options ?? [], [group]);
 
   const counts = useMemo(() => {
     const c = { none: 0 };
@@ -102,150 +100,128 @@ export default function StudentElectives({ rights }) {
   const allPicked = list.length > 0 && list.every((s) => picked.has(s.studentId));
   const togglePick = (id) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const total = rows.length || 1;
+  const chosen = rows.length - counts.none;
+  const tile = (k) => setFilter(filter === k ? 'all' : k);
+  const className = (lookups['class-sections'] ?? []).find((o) => String(o.id) === String(csa))?.name;
 
   return (
-    <div className="se">
-      <div className="page-head">
-        <h2>Student Elective Subject Mapping</h2>
-        <div className="spacer" />
-        <select value={csa} onChange={(e) => { const v = e.target.value; switchTo(() => setCsa(v)); }} aria-label="Class-section">
-          {(lookups['class-sections'] ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-        </select>
-      </div>
-      <p className="muted small">Each student takes one subject from every elective group of the class. Click a subject next to the student, or tick several students and assign them together.</p>
+    <div className="hsa el">
+      <header className="hsa-head">
+        <div>
+          <h2>Student Elective Subject Mapping</h2>
+          <p>Choose the class, tap each student&apos;s subject, then press <b>Save</b>. A student takes one subject from each elective group.</p>
+        </div>
+      </header>
       <Flash error={error} notice={notice} />
 
+      <section className="hsa-summary">
+        <div className="el-pick">
+          <label>Class
+            <select value={csa} onChange={(e) => { const v = e.target.value; switchTo(() => setCsa(v)); }}>
+              {(lookups['class-sections'] ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </label>
+          {groups?.length > 0 && (
+            <div className="el-field"><span>Elective group</span>
+              <div className="segmented" role="group" aria-label="Elective group">
+                {groups.map((g) => (
+                  <button key={g.electiveGroupId} type="button" aria-pressed={String(g.electiveGroupId) === groupId} className={String(g.electiveGroupId) === groupId ? 'on' : ''}
+                    title={(g.options ?? []).map((o) => o.subjectName).join(' / ') || 'No subjects yet'}
+                    onClick={() => String(g.electiveGroupId) !== groupId && switchTo(() => setGroupId(String(g.electiveGroupId)))}>{g.groupName}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {group && options.length > 0 && rows.length > 0 && (
+            <div className="hsa-progress">
+              <div><b>{chosen}</b> of <b>{rows.length}</b> students have a subject</div>
+              <div className="hsa-bar"><i style={{ width: `${(chosen * 100) / total}%` }} /></div>
+            </div>
+          )}
+        </div>
+        {group && options.length > 0 && (
+          <div className="el-cards">
+            {options.map((o) => {
+              const n = counts[o.subjectId] ?? 0;
+              return (
+                <button key={o.subjectId} type="button" className={`hsa-card t-pri ${filter === String(o.subjectId) ? 'on' : ''}`} onClick={() => tile(String(o.subjectId))}
+                  aria-pressed={filter === String(o.subjectId)} title={`Show only ${o.subjectName} students (${Math.round((n / total) * 100)}% of the class)`}>
+                  <b>{n}</b><span>{o.subjectName}</span>
+                </button>
+              );
+            })}
+            <button type="button" className={`hsa-card ${counts.none ? 't-warn' : 't-none'} ${filter === 'none' ? 'on' : ''}`} onClick={() => tile('none')} aria-pressed={filter === 'none'} title="Show only students without a subject">
+              <b>{counts.none}</b><span>Not chosen</span>
+            </button>
+          </div>
+        )}
+      </section>
+
       {groups?.length === 0 && (
-        <div className="alert info">This class has no elective group. Add one in{' '}
+        <div className="alert info">{className ?? 'This class'} has no elective group. Add one in{' '}
           <Link to="/app/class_subject">Class-Subject Allocation</Link> (pick an elective group instead of a subject).</div>
       )}
-
-      {groups?.length > 0 && (
-        <div className="se-tabs" role="tablist">
-          {groups.map((g) => (
-            <button key={g.electiveGroupId} type="button" role="tab" aria-selected={String(g.electiveGroupId) === groupId}
-              className={`se-tab ${String(g.electiveGroupId) === groupId ? 'on' : ''}`}
-              onClick={() => switchTo(() => setGroupId(String(g.electiveGroupId)))}>
-              <b>{g.groupName}</b><span>{(g.options ?? []).map((o) => o.subjectName).join(' / ') || 'no subjects'}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
       {group && options.length === 0 && (
-        <div className="alert info">{group.groupName} has no option subjects yet. Add them in{' '}
+        <div className="alert info">{group.groupName} has no subjects yet. Add them in{' '}
           <Link to="/app/elective_allocation">Elective Subject Allocation</Link>.</div>
       )}
 
       {group && options.length > 0 && (
         <>
-          <div className="se-lanes">
-            {options.map((o) => {
-              const n = counts[o.subjectId] ?? 0;
-              const on = filter === String(o.subjectId);
+          <div className="hsa-tools">
+            <input className="search" placeholder="Search name, admission no or roll no" value={q} onChange={(e) => setQ(e.target.value)} />
+            {(changed > 0 || filter === 'changed') && <button type="button" className={`chip ${filter === 'changed' ? 'on' : ''}`} onClick={() => tile('changed')} aria-pressed={filter === 'changed'}>Changed ({changed})</button>}
+            {filter !== 'all' && <button type="button" className="btn small" onClick={() => setFilter('all')}>Show everyone</button>}
+            <div className="spacer" />
+            {can && counts.none > 0 && (
+              <label className="dra-usual">Give the {counts.none} not chosen
+                <select value="" onChange={(e) => e.target.value && choose(rows.filter((s) => (choices[s.studentId] ?? '') === '').map((s) => s.studentId), Number(e.target.value))}>
+                  <option value="">Choose a subject…</option>
+                  {options.map((o) => <option key={o.subjectId} value={o.subjectId}>{o.subjectName}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+
+          <div className="hsa-room el-list">
+            <div className={`el-head ${picked.size ? 'picking' : ''}`}>
+              {can && <label className="el-all"><input type="checkbox" className="hsa-tick" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(list.map((s) => s.studentId)))} /> {picked.size ? `${picked.size} selected` : 'Select all'}</label>}
+              {can && picked.size > 0 ? (
+                <div className="el-give">
+                  <span>Give them</span>
+                  {options.map((o) => <button key={o.subjectId} type="button" className="btn small" onClick={() => { choose([...picked], o.subjectId); setPicked(new Set()); }}>{o.subjectName}</button>)}
+                  <button type="button" className="btn small" onClick={() => { choose([...picked], ''); setPicked(new Set()); }}>No subject</button>
+                  <button type="button" className="link-btn" onClick={() => setPicked(new Set())}>Cancel</button>
+                </div>
+              ) : <span className="muted small">{list.length} student{list.length === 1 ? '' : 's'}{can ? ' · tick several to give them the same subject' : ''}</span>}
+            </div>
+            {list.map((s) => {
+              const c = choices[s.studentId] ?? '';
+              const dirty = isDirty(s);
               return (
-                <button key={o.subjectId} type="button" className={`se-lane ${on ? 'on' : ''}`} style={{ '--sc': o.color }}
-                  onClick={() => setFilter(on ? 'all' : String(o.subjectId))} title={`Show only ${o.subjectName} students`}>
-                  <span className="se-lane-name">{o.subjectName}</span>
-                  <span className="se-lane-n">{n}<small> student{n === 1 ? '' : 's'}</small></span>
-                  <span className="se-lane-bar"><span style={{ width: `${(n / total) * 100}%` }} /></span>
-                  <span className="se-lane-pct">{Math.round((n / total) * 100)}% of the class</span>
-                </button>
+                <div key={s.studentId} className={`hsa-row ${c === '' ? 'is-leave' : ''} ${picked.has(s.studentId) ? 'ticked' : ''}`}>
+                  {can && <input type="checkbox" className="hsa-tick" checked={picked.has(s.studentId)} onChange={() => togglePick(s.studentId)} aria-label={`Select ${s.studentName}`} />}
+                  <span className="av-initials av-n dra-av" aria-hidden="true">{initials(s.studentName)}</span>
+                  <div className="hsa-who"><b>{s.studentName}</b><span>Roll {s.rollNo ?? '—'} · {s.admissionNo}</span></div>
+                  <div className="hsa-marks" role="group" aria-label={`${group.groupName} for ${s.studentName}`}>
+                    {options.map((o) => (
+                      <button key={o.subjectId} type="button" aria-pressed={c === o.subjectId} disabled={!can} title={c === o.subjectId ? `${o.subjectName} (tap again to clear)` : o.subjectName}
+                        className={`hsa-mark t-pri ${c === o.subjectId ? 'on' : ''}`} onClick={() => choose([s.studentId], c === o.subjectId ? '' : o.subjectId)}>{o.subjectName}</button>
+                    ))}
+                  </div>
+                  <span className="el-when">{dirty ? <b>Not saved</b> : c === '' ? 'Not chosen' : s.modifiedDateTime ? `Since ${fmtDate(s.modifiedDateTime)}` : ''}{!dirty && s.remarks ? ` · ${s.remarks}` : ''}</span>
+                </div>
               );
             })}
-            <button type="button" className={`se-lane none ${filter === 'none' ? 'on' : ''}`} onClick={() => setFilter(filter === 'none' ? 'all' : 'none')}>
-              <span className="se-lane-name">Not chosen</span>
-              <span className="se-lane-n">{counts.none}<small> student{counts.none === 1 ? '' : 's'}</small></span>
-              <span className="se-lane-bar"><span style={{ width: `${(counts.none / total) * 100}%` }} /></span>
-              <span className="se-lane-pct">{counts.none ? 'still to be mapped' : 'everyone is mapped'}</span>
-            </button>
+            {list.length === 0 && <div className="muted center" style={{ padding: 20 }}>{rows.length ? 'No students match.' : 'No students in this class-section.'}</div>}
           </div>
 
-          <div className="card se-card">
-            <div className="se-toolbar">
-              <input className="search" placeholder="Search name, admission no, roll…" value={q} onChange={(e) => setQ(e.target.value)} />
-              <div className="hw-chips">
-                {[['all', `All ${rows.length}`], ['none', `Not chosen ${counts.none}`], ['changed', `Changed ${changed}`]].map(([k, label]) => (
-                  <button key={k} type="button" className={`chip ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>{label}</button>
-                ))}
-              </div>
+          {can && rows.length > 0 && (
+            <div className={`att-savebar hsa-save ${changed ? 'dirty' : ''}`}>
+              <span>{changed ? <><b>{changed}</b> change{changed === 1 ? '' : 's'} not saved yet</> : 'All choices are saved'} · <b>{counts.none}</b> not chosen</span>
               <div className="spacer" />
-              {can && counts.none > 0 && (
-                <div className="se-fill">
-                  <span className="muted small">Fill not chosen with</span>
-                  {options.map((o) => (
-                    <button key={o.subjectId} type="button" className="btn small" style={{ '--sc': o.color }}
-                      onClick={() => choose(rows.filter((s) => (choices[s.studentId] ?? '') === '').map((s) => s.studentId), o.subjectId)}>
-                      <span className="se-dot" />{o.subjectName}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {can && picked.size > 0 && (
-              <div className="se-bulk">
-                <b>{picked.size} selected</b>
-                <span className="muted small">assign to</span>
-                {options.map((o) => (
-                  <button key={o.subjectId} type="button" className="btn small" style={{ '--sc': o.color }} onClick={() => { choose([...picked], o.subjectId); setPicked(new Set()); }}>
-                    <span className="se-dot" />{o.subjectName}
-                  </button>
-                ))}
-                <button type="button" className="btn small" onClick={() => { choose([...picked], ''); setPicked(new Set()); }}>Clear choice</button>
-                <button type="button" className="btn small link" onClick={() => setPicked(new Set())}>Unselect</button>
-              </div>
-            )}
-
-            <div className="se-list">
-              <div className="se-row se-row-head">
-                {can && <input type="checkbox" checked={allPicked} aria-label="Select all shown"
-                  onChange={() => setPicked(allPicked ? new Set() : new Set(list.map((s) => s.studentId)))} />}
-                <span>Student</span>
-                <span>{group.groupName}</span>
-                <span className="se-when">Last changed</span>
-              </div>
-              {list.map((s) => {
-                const c = choices[s.studentId] ?? '';
-                const dirty = isDirty(s);
-                const col = c === '' ? undefined : colorOf(c);
-                return (
-                  <div key={s.studentId} className={`se-row ${dirty ? 'dirty' : ''} ${picked.has(s.studentId) ? 'picked' : ''}`} style={{ '--sc': col }}>
-                    {can && <input type="checkbox" checked={picked.has(s.studentId)} onChange={() => togglePick(s.studentId)} aria-label={`Select ${s.studentName}`} />}
-                    <div className="se-who">
-                      <span className={`se-av ${c === '' ? 'none' : ''}`}>{initials(s.studentName)}</span>
-                      <div>
-                        <b>{s.studentName}</b>
-                        <div className="muted small">Roll {s.rollNo ?? '—'} · {s.admissionNo}</div>
-                      </div>
-                    </div>
-                    <div className="se-seg" role="radiogroup" aria-label={`${group.groupName} for ${s.studentName}`}>
-                      {options.map((o) => (
-                        <button key={o.subjectId} type="button" role="radio" aria-checked={c === o.subjectId} disabled={!can}
-                          className={c === o.subjectId ? 'on' : ''} style={{ '--sc': o.color }} onClick={() => choose([s.studentId], o.subjectId)}>
-                          {o.subjectName}
-                        </button>
-                      ))}
-                      {can && c !== '' && <button type="button" className="se-clear" title="Clear the choice" aria-label="Clear the choice" onClick={() => choose([s.studentId], '')}>×</button>}
-                      {c === '' && !can && <span className="muted small">Not chosen</span>}
-                    </div>
-                    <div className="se-when muted small">
-                      {dirty ? <span className="tag warn">unsaved</span> : <>{s.modifiedDateTime ? fmtDate(s.modifiedDateTime) : '—'}{s.remarks ? ` · ${s.remarks}` : ''}</>}
-                    </div>
-                  </div>
-                );
-              })}
-              {list.length === 0 && <div className="muted se-empty">{rows.length ? 'No students match this filter.' : 'No students in this class-section.'}</div>}
-            </div>
-          </div>
-
-          {can && changed > 0 && (
-            <div className="se-savebar">
-              <span><b>{changed}</b> unsaved change{changed > 1 ? 's' : ''} · {counts.none} not chosen</span>
-              <div className="spacer" />
-              <button type="button" className="btn" disabled={saving}
-                onClick={() => setChoices(Object.fromEntries(rows.map((s) => [s.studentId, s.subjectId ?? ''])))}>Undo all</button>
-              <button type="button" className="btn primary" disabled={saving} onClick={save}>{saving ? 'Saving…' : `Save ${changed} change${changed > 1 ? 's' : ''}`}</button>
+              {changed > 0 && <button type="button" className="btn" disabled={saving} onClick={() => setChoices(Object.fromEntries(rows.map((s) => [s.studentId, s.subjectId ?? ''])))}>Undo</button>}
+              <button type="button" className="btn primary" disabled={saving || !changed} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
             </div>
           )}
         </>

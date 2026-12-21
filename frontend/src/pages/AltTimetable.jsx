@@ -5,6 +5,7 @@ import { useLookups } from '../components/MasterPage.jsx';
 import { DeleteBtn, dayColour } from '../components/ui.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import { fmtDate, fmtTime, isoDate } from '../format.js';
+import { ProHead, ProTiles } from '../components/ProUI.jsx';
 
 const REASONS = ['On leave', 'Sick leave', 'On duty', 'Training', 'Meeting', 'Exam duty'];
 const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
@@ -91,10 +92,9 @@ export default function AltTimetable({ rights }) {
   const sel = teachersToday.find((t) => String(t.id) === String(staffId));
 
   return (
-    <div className="alt">
-      <div className="page-head">
-        <h2>Alternative Timetable</h2>
-        <div className="spacer" />
+    <div className="alt ui-pro">
+      <ProHead kicker="Academics · Timetable" title="Alternative Timetable"
+        text={`Choose the absent teacher to see their periods on ${fmtDate(date)}, then assign a substitute. Teachers who are free in that period are listed first.`}>
         <div className="alt-date">
           <button type="button" className="btn small" onClick={() => setDate(shift(date, -1))} aria-label="Previous day">‹</button>
           <DateInput value={date} onChange={(e) => e.target.value && setDate(e.target.value)} style={{ width: 'auto' }} />
@@ -102,20 +102,18 @@ export default function AltTimetable({ rights }) {
           {date !== isoDate() && <button type="button" className="btn small" onClick={() => setDate(isoDate())}>Today</button>}
         </div>
         <span className="day-pill" style={{ '--day': dayColour(dow) }}>{d.toLocaleDateString(undefined, { weekday: 'long' })}</span>
-      </div>
-      <p className="muted small">Pick the absent teacher to see their periods on {fmtDate(date)}, then assign a substitute. Teachers free in that period are listed first.</p>
+      </ProHead>
       <Flash error={error} notice={notice} />
 
-      <div className="hw-tiles">
-        <div className="hw-tile static" style={{ '--c': '#2457c5' }}><b>{total}</b><span>{sel ? `${sel.name}'s periods` : 'Periods today'}</span></div>
-        <div className="hw-tile static" style={{ '--c': '#1f8a4c' }}><b>{covered}</b><span>Substituted</span></div>
-        <div className="hw-tile static" style={{ '--c': '#c2410c' }}><b>{sel ? total - covered : teachersToday.filter((t) => t.covered > 0).length}</b><span>{sel ? 'Still to cover' : 'Teachers replaced'}</span></div>
-        <div className="hw-tile static" style={{ '--c': '#7b4fc4' }}><b>{teachersToday.length}</b><span>Teachers teaching</span></div>
-      </div>
-
+      <ProTiles items={[
+        { key: 'periods', label: sel ? `${sel.name}'s periods` : 'Periods today', value: total },
+        { key: 'covered', label: 'Substituted', value: covered, tone: 'ok' },
+        { key: 'left', label: sel ? 'Still to cover' : 'Teachers replaced', value: sel ? total - covered : teachersToday.filter((t) => t.covered > 0).length, tone: sel ? 'bad' : '' },
+        { key: 'teaching', label: 'Teachers teaching', value: teachersToday.length },
+      ]} />
       {teachersToday.length > 0 && (
         <div className="alt-teachers">
-          <span className="muted small">Absent teacher:</span>
+          <span className="pro-sec-title" style={{ margin: 0 }}>Absent teacher</span>
           <button type="button" className={`chip ${staffId === '' ? 'on' : ''}`} onClick={() => setStaffId('')}>Everyone</button>
           {teachersToday.map((t) => (
             <button key={t.id} type="button" className={`chip ${String(staffId) === String(t.id) ? 'on' : ''} ${t.covered ? 'alt-has' : ''}`} onClick={() => setStaffId(String(t.id))}>

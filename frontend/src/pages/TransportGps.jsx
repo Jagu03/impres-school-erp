@@ -10,6 +10,8 @@ import OsmMap, { metres } from '../components/OsmMap.jsx';
 import { BusArt, routeColor } from './Transport.jsx';
 import { DriverPhones } from './TransportPhone.jsx';
 import { BoardingList } from '../components/TripBoarding.jsx';
+import { useAuth } from '../auth.jsx';
+import { GpsAlertsPanel, useGpsAlerts } from '../components/GpsAlerts.jsx';
 
 /*
  * Transport Management, phase 4 (backend: Controllers/TransportGpsControllers.cs, database/School/19_TransportGps.sql).
@@ -131,6 +133,10 @@ function SpeedPanel({ v, limit, near, radius, follow, setFollow, onClose, onHist
 }
 
 function Live({ data, reload, onHistory }) {
+  const { rights: rightsOf } = useAuth();
+  const canFix = !!rightsOf?.('TRANSPORT_LIVE_MAP')?.canEdit; // the office may correct today's pickup marks
+  const alerts = useGpsAlerts();   // over speed / off route / trip not started (components/GpsAlerts.jsx)
+  const offRoute = (id) => alerts.find((a) => a.vehicleId === id && a.alertType === 'OffRoute' && a.isOpen);
   const [selId, setSelId] = useState(null);
   const [fitKey, setFitKey] = useState('all');
   const [follow, setFollow] = useState(true);
@@ -169,6 +175,7 @@ function Live({ data, reload, onHistory }) {
         {only && <button type="button" className="link-btn" onClick={() => { setOnly(''); setFitKey(String(Date.now())); }}>Show all</button>}
         <span className="muted small gps-upd">Updated {fmtTime(String(data.now).slice(11, 16))} · every 10 s <button type="button" className="link-btn" onClick={reload}>Refresh</button></span>
       </div>
+      <GpsAlertsPanel alerts={alerts} onPick={(a) => { setOnly(''); select(a.vehicleId); }} />
       {unplaced > 0 && <div className="card tp-note">📍 {unplaced} pickup point{unplaced === 1 ? ' has' : 's have'} no map location yet. Place them in GPS Setup → Pickup point locations.</div>}
       <div className="gps-layout">
         <div className="card gps-mapcard">
@@ -183,15 +190,16 @@ function Live({ data, reload, onHistory }) {
             const n = near(v);
             const [color, tone] = STATUS[v.gpsStatus] ?? STATUS.Offline;
             return (
-              <article key={v.vehicleId} className={`card gps-veh ${v.vehicleId === selId ? 'on' : ''}`} style={{ '--pc': v.overSpeed ? '#dc2626' : color }}
+              <article key={v.vehicleId} className={`card gps-veh ${v.vehicleId === selId ? 'on' : ''}`} style={{ '--pc': v.overSpeed || offRoute(v.vehicleId) ? '#dc2626' : color }}
                 onClick={() => (v.vehicleId === selId ? (setSelId(null), setFitKey(String(Date.now()))) : select(v.vehicleId))}>
                 <header>
                   <b>{v.vehicleName}</b> <span className="tp-plate">{v.registrationNo}</span>
                   {v.gpsSource && <span className="gps-src" title={v.gpsSource === 'Phone' ? "Position from the driver's phone" : 'Position from the GPS device'}>{v.gpsSource === 'Phone' ? '📱' : '📡'}</span>}
                   <span className={`status ${v.overSpeed ? 's-bad' : tone}`}>{v.overSpeed ? `Over speed ${num(v.speedKmh)} km/h` : v.gpsStatus}</span>
                 </header>
+                {offRoute(v.vehicleId) && <div className="ga-badge">🧭 Off route: {Number(offRoute(v.vehicleId).maxDistanceM)} m from the route line</div>}
                 {v.tripId && <div className="gps-trip">📱 Phone trip by <b>{v.tripDriverName}</b> ({v.tripSession}) since {fmtTime(String(v.tripStartedAt).slice(11, 16))}</div>}
-                {v.tripId && v.vehicleId === selId && <div className="gps-board" onClick={(e) => e.stopPropagation()}><BoardingList tripId={v.tripId} session={v.tripSession} office poll={20000} /></div>}
+                {v.tripId && v.vehicleId === selId && <div className="gps-board" onClick={(e) => e.stopPropagation()}><BoardingList tripId={v.tripId} session={v.tripSession} office canMark={canFix} poll={20000} /></div>}
                 {v.routeCode ? <div className="small"><span className="tp-route" style={{ '--rc': routeColor(v.routeCode) }}><b>{v.routeCode}</b><span>{v.routeName}</span></span></div> : <div className="muted small">Not on a route</div>}
                 <div className="muted small">
                   {v.gpsStatus === 'No signal' ? (v.gpsTrackingId ? `Tracking ID ${v.gpsTrackingId}: no position received yet` : 'No GPS tracking ID') : <>
@@ -481,8 +489,34 @@ function SchoolAndAlerts({ data, canEdit, reload }) {
           <label>Arrival distance (metres)<input type="number" min={20} max={2000} value={f.stopRadiusM} disabled={!canEdit} onChange={(e) => setF((x) => ({ ...x, stopRadiusM: e.target.value }))} /><small className="muted">Within this distance a pickup point counts as reached.</small></label>
           {canEdit && <button className="btn primary" disabled={busy}>Save settings</button>}
         </section>
+        <AlertLimits canEdit={canEdit} />
       </aside>
     </form>
+  );
+}
+
+/** Off-route distance and "trip not started" time (43_TransportGpsAlerts.sql). Saved on their own. */
+function AlertLimits({ canEdit }) {
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { api.get('/transport/gps/alert-settings').then((r) => setF(r.data ?? { routeDeviationM: 500, notStartedMinutes: 10 })).catch((e) => setError(errorText(e))); }, []);
+  async function save() {
+    setBusy(true); setError('');
+    try { const { data: r } = await api.post('/transport/gps/alert-settings', { routeDeviationM: Number(f.routeDeviationM), notStartedMinutes: Number(f.notStartedMinutes) }); saved(r.message); }
+    catch (err) { setError(errorText(err)); } finally { setBusy(false); }
+  }
+  return (
+    <section className="card gps-form">
+      <Flash error={error} />
+      <b>🔔 Alerts to the transport office</b>
+      {!f ? <div className="muted small">Loading…</div> : <>
+        <label>Off route after (metres)<input type="number" min={100} max={5000} value={f.routeDeviationM} disabled={!canEdit} onChange={(e) => setF((x) => ({ ...x, routeDeviationM: e.target.value }))} /><small className="muted">3 positions in a row this far from the route line = Off route.</small></label>
+        <label>“Trip not started” after (minutes)<input type="number" min={0} max={120} value={f.notStartedMinutes} disabled={!canEdit} onChange={(e) => setF((x) => ({ ...x, notStartedMinutes: e.target.value }))} /><small className="muted">Minutes after departure time, for drivers who have a phone login.</small></label>
+        <div className="muted small">Over speed uses the speed limit above.</div>
+        {canEdit && <button type="button" className="btn primary" disabled={busy} onClick={save}>Save alert settings</button>}
+      </>}
+    </section>
   );
 }
 
