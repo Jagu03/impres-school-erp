@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorText } from '../api.js';
 import { Flash, confirm, toast, warn } from '../components/alerts.jsx';
+import { attendanceTone } from '../components/reportKit.js';
+import { useSchoolProfile } from '../components/schoolProfile.jsx';
 import { useAuth } from '../auth.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import Drawer from '../components/Drawer.jsx';
@@ -306,6 +308,7 @@ function MonthlyReport() {
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
   const [data, setData] = useState(null);
   const [grid, setGrid] = useState(false);
+  const profile = useSchoolProfile();
   useEffect(() => { setData(null); api.get('/staff-attendance/month', { params: { year: ym.y, month: ym.m } }).then((r) => setData(r.data)).catch((e) => warn(errorText(e), 'Could not load')); }, [ym]);
 
   const model = useMemo(() => {
@@ -321,22 +324,30 @@ function MonthlyReport() {
     return { days, hol, rows, working };
   }, [data, ym]);
 
-  function exportCsv() {
-    const head = ['Staff code', 'Staff', ...model.days.map((d) => d.n), 'Present days', 'Worked hours', 'Late', 'Early', 'Absent', 'Leave'];
-    const lines = [head, ...model.rows.map((r) => [r.staffCode, r.staffName, ...r.cells.map((c) => (c?.code ?? (c ? CODE[c.status] : ''))), r.t.present, (r.t.worked / 60).toFixed(1), r.t.late, r.t.early, r.t.absent, r.t.leave])];
-    const csv = lines.map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv' })); a.download = `Staff-Attendance-${ym.y}-${pad(ym.m)}.csv`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  async function exportFile(kind) {
+    try {
+      const ex = await import('../components/exporters.js');
+      const small = (label, extra) => ({ label: String(label), center: true, money: false, ...extra });
+      await (kind === 'pdf' ? ex.exportPdf : ex.exportExcel)({
+        title: 'Staff Attendance Register', letterhead: profile ?? {}, landscape: true, compact: true, tone: attendanceTone,
+        meta: [['Month', `${MONTHS[ym.m - 1]} ${ym.y}`], ['Working days so far', model.working]],
+        columns: [{ label: 'Staff code', width: 48 }, { label: 'Staff', bold: true, width: 100 }, ...model.days.map((d) => small(d.n)), small('Present days', { width: 30 }), small('Hours', { width: 28 }), small('Late', { width: 22 }), small('Early', { width: 22 }), small('Absent', { width: 27 }), small('Leave', { width: 24 })],
+        rows: model.rows.map((r) => [r.staffCode, r.staffName, ...r.cells.map((c) => (c?.code ?? (c ? CODE[c.status] : ''))), r.t.present, (r.t.worked / 60).toFixed(1), r.t.late, r.t.early, r.t.absent, r.t.leave]).map((r) => r.map((v) => String(v ?? ''))),
+        legend: 'P = Present    HD = Half day    AB = Absent    L = Leave    OD = On duty    H = Holiday',
+        fileName: `Staff attendance ${ym.y}-${pad(ym.m)}`,
+      });
+    } catch (e) { warn(String(e?.message ?? e), 'Could not make the file'); }
   }
 
   return (
     <>
       <div className="page-head"><MonthPicker ym={ym} setYm={setYm} /><div className="segmented"><button type="button" className={grid ? '' : 'on'} onClick={() => setGrid(false)}>Summary</button><button type="button" className={grid ? 'on' : ''} onClick={() => setGrid(true)}>Day-wise</button></div><div className="spacer" />
-        <button type="button" className="btn" disabled={!model} onClick={exportCsv}>Export Excel (CSV)</button>
+        <button type="button" className="btn" disabled={!model} onClick={() => exportFile('excel')}>⬇ Excel</button>
+        <button type="button" className="btn" disabled={!model} onClick={() => exportFile('pdf')}>⬇ PDF</button>
         <button type="button" className="btn primary" disabled={!model} onClick={() => window.print()}>Print</button></div>
       {!model && <div className="muted">Loading…</div>}
       {model && <div className="am-print">
-        <div className="am-print-title"><b>Staff Attendance</b> — {MONTHS[ym.m - 1]} {ym.y}</div>
+        <div className="am-print-title"><strong>{profile?.schoolName}</strong><b>Staff Attendance Register</b><span>{MONTHS[ym.m - 1]} {ym.y}</span></div>
         <p className="muted small">Working days so far: <b>{model.working}</b> (Sundays and holidays excluded).</p>
         {!grid && <div className="card am-card"><div className="table-wrap"><table>
           <thead><tr><th>Staff</th><th>Attendance</th><th className="center">Present</th><th className="center">Absent</th><th className="center">Leave</th><th className="center">Late</th><th className="center">Early</th><th className="right">Hours</th></tr></thead>

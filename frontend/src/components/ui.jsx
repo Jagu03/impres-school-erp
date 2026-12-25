@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { fail, toast } from './alerts.jsx';
 import { fmtDate, isIsoDate } from '../format.js';
+import { NUM, columnKind, inr as inrText, isRight } from './columnKind.js';
+import { loadSchoolProfile } from './schoolProfile.jsx';
 
 /* =====================================================================================================
    Colour indicators shared by every screen
@@ -132,11 +134,12 @@ const readHidden = (id) => { try { return new Set(JSON.parse(localStorage.getIte
 
 /**
  * columns: [{ key, label, text(row) → string, cell?(row) → JSX, filter: 'text' | 'select' | 'none', export?: false }]
- * options: { id (remembers the chosen columns), title (export title), pageSize, search }
+ *   money: true shows ₹ amounts; sum: true adds the column to the total row (only when adding the rows up is right)
+ * options: { id (remembers the chosen columns), title (export title), meta (details on the exported report, [[label, value]]), pageSize, search }
  * Returns the filtered page of rows and the pieces to render: toolbar (Columns + Excel / Word / PDF), filter row,
  * pager, and `visible` – the columns the user chose to show.
  */
-export function useGrid(rows, rawColumns, { pageSize: initialSize = 10, search = '', id = null, title = 'Report' } = {}) {
+export function useGrid(rows, rawColumns, { pageSize: initialSize = 10, search = '', id = null, title = 'Report', meta = [] } = {}) {
   // dates show (and filter / export) as DD/MM/YYYY
   const columns = useMemo(() => rawColumns.map((c) => ({
     ...c, text: (r) => { const v = c.text(r); return isIsoDate(v) ? fmtDate(v) : v; },
@@ -205,7 +208,9 @@ export function useGrid(rows, rawColumns, { pageSize: initialSize = 10, search =
     <GridToolbar title={title} columns={columns} hidden={hidden} setHidden={setHidden}
       exportDoc={() => {
         const cols = visible.filter((c) => c.export !== false);
-        return { title, columns: cols, rows: filtered.map((r) => cols.map((c) => String(c.text(r) ?? ''))) };
+        const used = columns.filter((c) => (filters[c.key] ?? '') !== '').map((c) => `${c.label}: ${filters[c.key]}`);
+        if (search.trim()) used.push(`Search: ${search.trim()}`);
+        return { title, meta: [...meta, ...(used.length ? [['Filters', used.join(', ')]] : [])], columns: cols, rows: filtered.map((r) => cols.map((c) => String(c.text(r) ?? ''))) };
       }}
       count={filtered.length} />
   );
@@ -234,9 +239,9 @@ function GridToolbar({ title, columns, hidden, setHidden, exportDoc, count }) {
   async function run(kind) {
     setBusy(kind);
     try {
-      const ex = await import('./exporters.js');
-      const school = document.querySelector('.school-name')?.textContent ?? '';
-      const doc = { ...exportDoc(), subtitle: school, fileName: `${title} ${new Date().toISOString().slice(0, 10)}` };
+      const [ex, profile] = await Promise.all([import('./exporters.js'), loadSchoolProfile()]);
+      const letterhead = { ...(profile ?? {}), schoolName: profile?.schoolName || (document.querySelector('.school-name')?.textContent ?? '') };
+      const doc = { ...exportDoc(), letterhead, fileName: `${title} ${new Date().toISOString().slice(0, 10)}` };
       await { excel: ex.exportExcel, word: ex.exportWord, pdf: ex.exportPdf }[kind](doc);
       toast(`${kind === 'excel' ? 'Excel' : kind === 'word' ? 'Word' : 'PDF'} file downloaded`);
     } catch (e) {
@@ -337,13 +342,19 @@ export function GridTable({ grid, rowKey, rowClass, actions, actionsLabel = '', 
   onRowClick, afterRow }) {
   const cols = grid.visible;
   const span = cols.length + (actions ? 1 : 0);
+  // numbers line up on the right; a total row for the columns marked `sum` (every row that passes the filters)
+  const kinds = useMemo(() => Object.fromEntries(cols.map((c) => [c.key, columnKind(c, grid.filtered.slice(0, 200).map((r) => String(c.text(r) ?? '').trim()))])), [cols, grid.filtered]);
+  const side = (c) => c.className ?? (c.align === 'right' || (!c.align && isRight(kinds[c.key])) ? 'right' : '');
+  const sums = cols.some((c) => c.sum) && grid.filtered.length > 1
+    ? cols.map((c) => (c.sum ? Math.round(grid.filtered.reduce((a, r) => a + (Number(c.text(r)) || 0), 0) * 100) / 100 : null)) : null;
+  const money = (n) => `₹${inrText(n, n % 1 ? 2 : 0)}`;
   return (
     <div className="card table-wrap">
       {grid.toolbar}
       <table>
         <thead>
           <tr>
-            {cols.map((c) => <th key={c.key} className={c.align === 'right' ? 'right' : ''}>{c.label}</th>)}
+            {cols.map((c) => <th key={c.key} className={side(c)}>{c.label}</th>)}
             {actions && <th className="right">{actionsLabel}</th>}
           </tr>
           {grid.filterRow(actions ? 1 : 0)}
@@ -352,9 +363,9 @@ export function GridTable({ grid, rowKey, rowClass, actions, actionsLabel = '', 
           {grid.pageRows.map((r) => (
             <Fragment key={rowKey(r)}>
               <tr className={`${rowClass ? rowClass(r) : ''} ${onRowClick ? 'clickable' : ''}`} onClick={onRowClick ? () => onRowClick(r) : undefined}>
-                {cols.map((c) => <td key={c.key} className={c.className ?? (c.align === 'right' ? 'right' : '')}>{c.cell
-                  ? (isMoneyCol(c) && c.text(r) ? <span className="sc-money own"><i aria-hidden="true">💰</i>{c.cell(r)}</span> : c.cell(r))
-                  : c.plain ? c.text(r) : <SmartCell col={c} value={c.text(r)} />}</td>)}
+                {cols.map((c) => <td key={c.key} className={side(c)}>{c.cell
+                  ? (isMoneyCol(c) && !c.money && c.text(r) ? <span className="sc-money own"><i aria-hidden="true">💰</i>{c.cell(r)}</span> : c.cell(r))
+                  : c.money && NUM.test(String(c.text(r) ?? '')) ? <span className="nums">{money(Number(c.text(r)))}</span> : c.plain ? c.text(r) : <SmartCell col={c} value={c.text(r)} />}</td>)}
                 {actions && <td className="right nowrap" onClick={(e) => e.stopPropagation()}>{actions(r)}</td>}
               </tr>
               {afterRow && afterRow(r, span)}
@@ -364,6 +375,12 @@ export function GridTable({ grid, rowKey, rowClass, actions, actionsLabel = '', 
             <tr><td colSpan={span} className="muted center">{loading ? 'Loading…' : total ? 'No records match the filters.' : empty}</td></tr>
           )}
         </tbody>
+        {sums && (
+          <tfoot><tr className="total-row">
+            {cols.map((c, i) => <td key={c.key} className={side(c)}>{sums[i] != null ? (c.money ? money(sums[i]) : inrText(sums[i])) : i === 0 ? 'Total' : ''}</td>)}
+            {actions && <td />}
+          </tr></tfoot>
+        )}
       </table>
       {grid.pager}
     </div>

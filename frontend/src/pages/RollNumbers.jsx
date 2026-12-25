@@ -10,6 +10,7 @@ function RollCodeCard({ canEdit, sectionName }) {
   const [pattern, setPattern] = useRollPattern();
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const value = draft ?? pattern;
   const cs = splitClassSection(sectionName || 'Class 11 - C (2026-27)');
   const example = [1, 2, 3].map((n) => formatRollCode(value, { ...cs, rollNo: n })).join(', ');
@@ -19,15 +20,19 @@ function RollCodeCard({ canEdit, sectionName }) {
     catch (e) { warn(errorText(e), 'Could not save'); } finally { setBusy(false); }
   }
   return (
-    <div className="card rn-code">
-      <div className="lp-sec">Roll code format</div>
-      <div className="rn-code-row">
-        <label>Pattern<input value={value} maxLength={60} disabled={!canEdit} onChange={(e) => setDraft(e.target.value)} aria-label="Roll code pattern" /></label>
-        {canEdit && <div className="rn-tokens">{ROLL_TOKENS.map(([t, l]) => <button key={t} type="button" className="chip" title={`Add ${t}`} onClick={() => setDraft(`${value}${t}`)}>{l}</button>)}</div>}
-        <div className="rn-example"><span className="muted small">Example for {cs.className} - {cs.sectionName}:</span> <b>{example || '—'}</b></div>
-        {canEdit && draft != null && draft !== pattern && <><button type="button" className="btn" onClick={() => setDraft(null)}>Undo</button><button type="button" className="btn primary" disabled={busy} onClick={save}>Save format</button></>}
+    <div className="sf-format">
+      <div className="sf-format-line">
+        <span className="muted">Roll codes in this class look like</span> <b className="rn-code-val">{example || '—'}</b>
+        {canEdit && <button type="button" className="link-btn" aria-expanded={open} onClick={() => { setOpen(!open); setDraft(null); }}>{open ? 'Close' : 'Change format'}</button>}
       </div>
-      <p className="muted small">The roll number stays a number (1, 2, 3…). The code is shown on lists, ID cards and reports. Each section counts from its own start, so 11A-001, 11B-001 and 11C-001 can all exist.</p>
+      {open && <>
+        <div className="rn-code-row">
+          <label>Format<input value={value} maxLength={60} disabled={!canEdit} onChange={(e) => setDraft(e.target.value)} aria-label="Roll code pattern" /></label>
+          <div className="rn-tokens">{ROLL_TOKENS.map(([t, l]) => <button key={t} type="button" className="chip" title={`Add ${t}`} onClick={() => setDraft(`${value}${t}`)}>+ {l}</button>)}</div>
+          {draft != null && draft !== pattern && <><button type="button" className="btn" onClick={() => setDraft(null)}>Undo</button><button type="button" className="btn primary" disabled={busy} onClick={save}>Save format</button></>}
+        </div>
+        <p className="muted small">The format is for the whole school. Lists, ID cards and reports show the code; the roll number itself stays 1, 2, 3…</p>
+      </>}
     </div>
   );
 }
@@ -112,69 +117,64 @@ export default function RollNumbers({ rights }) {
   const codeOf = (roll) => (roll === '' || roll == null ? '' : formatRollCode(pattern, { ...csParts, rollNo: roll }));
 
   return (
-    <div className="rn">
-      <div className="page-head">
-        <h2>Roll Number Generation</h2>
-        <div className="spacer" />
-        <select value={csa} onChange={(e) => setCsa(e.target.value)} aria-label="Class-section">{sections.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
-      </div>
-      <p className="muted small">Generate roll numbers for a class-section in the order you choose, or type them yourself. A new student gets the next number automatically at admission (Student Admission suggests it). Numbers are unique within a section.</p>
+    <div className="hsa sf rn">
+      <header className="hsa-head">
+        <div>
+          <h2>Roll Number Generation</h2>
+          <p>Choose the class, press <b>Preview numbers</b>, check the list, then <b>Save</b>. You can also type any number yourself.</p>
+        </div>
+        <div className="sf-pick"><label>Class<select value={csa} onChange={(e) => setCsa(e.target.value)} aria-label="Class-section">{sections.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label></div>
+      </header>
       <Flash error={error} />
 
-      <div className="hw-tiles">
-        <button type="button" className={`hw-tile ${!only ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => setOnly('')} aria-pressed={!only}><b>{list.length}</b><span>Students in {cls ?? 'the class'}</span></button>
-        <button type="button" className={`hw-tile ${only === 'Male' ? 'on' : ''}`} style={{ '--c': '#1d4ed8' }} onClick={() => tile('Male')} aria-pressed={only === 'Male'}><b>{list.filter((s) => s.gender === 'Male').length}</b><span>Boys</span></button>
-        <button type="button" className={`hw-tile ${only === 'Female' ? 'on' : ''}`} style={{ '--c': '#be185d' }} onClick={() => tile('Female')} aria-pressed={only === 'Female'}><b>{list.filter((s) => s.gender === 'Female').length}</b><span>Girls</span></button>
-        <button type="button" className={`hw-tile ${only === 'with' ? 'on' : ''}`} style={{ '--c': '#1f8a4c' }} onClick={() => tile('with')} aria-pressed={only === 'with'}><b>{list.length - missing}</b><span>With a roll number</span></button>
-        <button type="button" className={`hw-tile ${only === 'without' ? 'on' : ''}`} style={{ '--c': missing ? '#c2410c' : '#64748b' }} onClick={() => tile('without')} aria-pressed={only === 'without'}><b>{missing}</b><span>Without a roll number</span></button>
-        <button type="button" className={`hw-tile ${only === 'repeated' ? 'on' : ''}`} style={{ '--c': dupes.size ? '#c4372f' : '#64748b' }} onClick={() => tile('repeated')} aria-pressed={only === 'repeated'}><b>{dupes.size}</b><span>Repeated numbers</span></button>
-      </div>
-      {only && <div className="tile-filter">Showing: <b>{{ Male: 'Boys', Female: 'Girls', with: 'With a roll number', without: 'Without a roll number', repeated: 'Repeated numbers' }[only]}</b> ({sorted.length} of {list.length}) <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all</button></div>}
-
-      <RollCodeCard canEdit={!!rights.canEdit} sectionName={cls} />
-
-      {rights.canEdit && (
-        <div className="card rn-gen">
-          <div className="lp-sec">Generate automatically</div>
-          <div className="rn-gen-row">
-            <label>Order<select value={order} onChange={(e) => setOrder(e.target.value)}>{ORDERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-            <label>Start from<input type="number" min={1} max={900} value={start} onChange={(e) => setStart(e.target.value)} /></label>
-            <button type="button" className="btn" onClick={generate} disabled={!list.length}>Preview numbers</button>
-            <div className="spacer" />
-            <button type="button" className="btn" disabled={!changed || busy} onClick={() => setRolls(Object.fromEntries(list.map((s) => [s.studentId, s.rollNo ?? ''])))}>Undo</button>
-            <button type="button" className="btn primary" disabled={!changed || busy} onClick={save}>{busy ? 'Saving…' : `Save ${changed || ''} change${changed === 1 ? '' : 's'}`}</button>
-          </div>
+      <section className="hsa-summary">
+        <div className="hsa-cards six">
+          {[['', 'All students', list.length, 't-pri'], ['Male', 'Boys', list.filter((s) => s.gender === 'Male').length, 't-info'], ['Female', 'Girls', list.filter((s) => s.gender === 'Female').length, 't-info'],
+            ['with', 'With a number', list.length - missing, 't-ok'], ['without', 'Without a number', missing, missing ? 't-warn' : 't-none'], ['repeated', 'Repeated numbers', dupes.size, dupes.size ? 't-bad' : 't-none']].map(([k, label, n, tone]) => (
+            <button key={label} type="button" className={`hsa-card ${tone} ${only === k ? 'on' : ''}`} aria-pressed={only === k} onClick={() => (k ? tile(k) : setOnly(''))}><b>{n}</b><span>{label}</span></button>
+          ))}
         </div>
-      )}
+        {rights.canEdit && (
+          <div className="sf-now sf-pick">
+            <label>Number them by<select value={order} onChange={(e) => setOrder(e.target.value)}>{ORDERS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+            <label className="sf-short">Start from<input type="number" min={1} max={900} value={start} onChange={(e) => setStart(e.target.value)} /></label>
+            <button type="button" className="btn primary" onClick={generate} disabled={!list.length}>Preview numbers</button>
+          </div>
+        )}
+        <RollCodeCard canEdit={!!rights.canEdit} sectionName={cls} />
+      </section>
+      {only && <div className="hsa-tools"><span className="muted small">Showing {sorted.length} of {list.length} students · <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all</button></span></div>}
 
-      <div className="card me-card">
-        <div className="table-wrap">
-          <table className="me-table">
-            <thead><tr><th>Roll no</th><th>Roll code</th><th>Student</th><th>Admission no</th><th>Admitted</th><th>Gender</th><th>Was</th></tr></thead>
-            <tbody>
+      <section className="hsa-room sf-cols sf-roll">
               {sorted.map((s) => {
                 const v = rolls[s.studentId] ?? '';
                 const isDup = v !== '' && dupes.has(String(v));
                 const ch = String(s.rollNo ?? '') !== String(v);
                 return (
-                  <tr key={s.studentId} className={ch ? 'row-highlight' : ''}>
-                    <td><input type="number" min={1} max={999} className={`me-mark ${isDup ? 'input-bad' : ''}`} value={v} disabled={!rights.canEdit}
+                  <div key={s.studentId} className={`hsa-row ${isDup ? 'is-absent' : ch ? 'ticked' : ''}`}>
+                    <div><input type="number" min={1} max={999} className={`me-mark ${isDup ? 'input-bad' : ''}`} value={v} disabled={!rights.canEdit}
                       aria-label={`Roll number of ${s.studentName}`} onChange={(e) => setRolls({ ...rolls, [s.studentId]: e.target.value === '' ? '' : Math.max(0, Math.trunc(Number(e.target.value))) })} />
-                      {isDup && <div className="field-error small">repeated</div>}</td>
-                    <td><b className="rn-code-val">{codeOf(v) || '—'}</b></td>
-                    <td><div className="me-who"><span className={`se-av ${s.gender === 'Female' ? 'f' : ''}`}>{initials(s.studentName)}</span><b>{s.studentName}</b></div></td>
-                    <td>{s.admissionNo}</td><td>{fmtDate(s.admissionDate)}</td><td>{s.gender}</td>
-                    <td className="muted">{s.rollNo ?? '—'}</td>
-                  </tr>
+                      {isDup && <div className="field-error small">Repeated</div>}</div>
+                    <div className="sf-who"><span className={`ap-av ${s.gender === 'Female' ? 'f' : ''}`} aria-hidden="true">{initials(s.studentName)}</span>
+                      <div className="hsa-who"><b>{s.studentName}</b><span>{s.admissionNo} · {s.gender}</span></div></div>
+                    <b className="rn-code-val">{codeOf(v) || '—'}</b>
+                    <div className="sf-cell"><span>Joined {fmtDate(s.admissionDate)}</span></div>
+                    <div className="sf-cell">{ch ? <span>Was {s.rollNo ?? 'empty'}</span> : null}</div>
+                  </div>
                 );
               })}
-              {rows && list.length === 0 && <tr><td colSpan={7} className="muted center">No students in this class-section.</td></tr>}
-              {rows && list.length > 0 && sorted.length === 0 && <tr><td colSpan={7} className="muted center">No student in this group.</td></tr>}
-              {!rows && <tr><td colSpan={7} className="muted center">Loading…</td></tr>}
-            </tbody>
-          </table>
+        {rows && sorted.length === 0 && <p className="muted center sf-none">{list.length ? 'No student in this group.' : 'No students in this class.'}</p>}
+        {!rows && <p className="muted center sf-none">Loading…</p>}
+      </section>
+
+      {rights.canEdit && changed > 0 && (
+        <div className="se-savebar hsa-save">
+          <span><b>{changed}</b> number{changed === 1 ? '' : 's'} changed, not saved yet{dupes.size > 0 && <span className="fee-bad"> · {dupes.size} repeated</span>}</span>
+          <div className="spacer" />
+          <button type="button" className="btn" disabled={busy} onClick={() => setRolls(Object.fromEntries(list.map((s) => [s.studentId, s.rollNo ?? ''])))}>Undo</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Save ${changed} change${changed === 1 ? '' : 's'}`}</button>
         </div>
-      </div>
+      )}
     </div>
   );
 }

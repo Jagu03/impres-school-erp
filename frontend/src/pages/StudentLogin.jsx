@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
+import { isPhone } from '../api.js';
 import AuthShell, { DESKTOP, ICON, IconField, LoginTop } from '../components/AuthShell.jsx';
 import { errId, rules, signInError } from '../components/loginRules.js';
 import { DateInput } from '../components/inputs.jsx';
+import { BackHome } from '../components/GbsFrame.jsx';
 
 const MODES = {
   Roll: { tab: 'Roll number', label: 'Roll number', placeholder: 'e.g. 12', inputMode: 'numeric', hint: 'As in the class register. If two classes match, you pick yours next.' },
@@ -23,6 +25,9 @@ export default function StudentLogin() {
   const [csa, setCsa] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [keep, setKeep] = useState(() => localStorage.getItem('erp.keepPhone') !== '0');   // phones only
+  const [askCode, setAskCode] = useState(false);   // a new phone: the code of the school office
+  const [phoneCode, setPhoneCode] = useState('');
   const [touched, setTouched] = useState({});
 
   if (session) return <Navigate to="/app" replace />;
@@ -36,7 +41,7 @@ export default function StudentLogin() {
     try { localStorage.setItem('erp.studentLoginMode', k); } catch { /* private mode */ }
   };
 
-  async function submit(e) {
+  async function submit(e, todayOnly = false) {
     e.preventDefault();
     setError('');
     const login = form.login.trim();
@@ -44,9 +49,11 @@ export default function StudentLogin() {
     setTouched({ schoolCode: true, login: true, dob: true });
     const first = ['schoolCode', 'login', 'dob'].find((k) => errors[k]);
     if (first) { document.getElementById(`st-${first}`)?.focus(); return; }
+    if (askCode && !todayOnly && phoneCode.replace(/\D/g, '').length !== 6) { setError('Enter the 6-digit code.'); return; }
     setBusy(true);
     try {
-      await loginStudent(form.schoolCode.trim(), login, form.dob, csa ? Number(csa) : undefined, mode);
+      if (await loginStudent(form.schoolCode.trim(), login, form.dob, csa ? Number(csa) : undefined, mode, keep && !todayOnly, askCode && !todayOnly ? phoneCode : undefined)) { setAskCode(true); return; }
+      try { sessionStorage.setItem('erp.student', '1'); } catch { /* private mode */ }   // signing out comes back to this page
       nav('/app');
     } catch (err) {
       if (err.response?.status === 409) setChoices(err.response.data.classSections);
@@ -58,10 +65,28 @@ export default function StudentLogin() {
 
   const maxDob = new Date(Date.now() - 2 * 365 * 864e5).toISOString().slice(0, 10);
 
+  if (askCode) return (
+    <AuthShell student>
+      <form className="login-card student" onSubmit={submit} noValidate>
+        <div className="login-card-head">
+          <h2>New phone</h2>
+          <p>To stay signed in on this phone, enter the 6-digit code from the school office. You need it only once on this phone.</p>
+        </div>
+        {error && <div className="login-error" role="alert">{error}</div>}
+        <IconField label="Code from the school office" icon={ICON.lock}>
+          <input value={phoneCode} onChange={(e) => { setError(''); setPhoneCode(e.target.value.replace(/[^\d ]/g, '')); }} placeholder="123 456" inputMode="numeric" autoComplete="off" maxLength={7} autoFocus />
+        </IconField>
+        <button className="login-submit" disabled={busy}>{busy ? <><span className="spinner" aria-hidden="true" /> Signing in…</> : 'Sign in'}</button>
+        <button type="button" className="login-secondary" disabled={busy} onClick={(e) => submit(e, true)}>No code? Sign in for today only</button>
+        <button type="button" className="login-secondary" onClick={() => { setAskCode(false); setPhoneCode(''); setError(''); }}>Back</button>
+      </form>
+    </AuthShell>
+  );
+
   return (
     <AuthShell student>
       <form className="login-card student" onSubmit={submit} noValidate>
-        <LoginTop student />
+        <LoginTop />
         <div className="login-card-head">
           <h2>Student sign in</h2>
           <p>Sign in with the roll number <i>or</i> the admission number, and the student's date of birth. No password needed.</p>
@@ -101,10 +126,12 @@ export default function StudentLogin() {
           </div>
         )}
 
+        {isPhone && <label className="login-check login-keep"><input type="checkbox" checked={keep} onChange={(e) => { setKeep(e.target.checked); localStorage.setItem('erp.keepPhone', e.target.checked ? '1' : '0'); }} /> Keep me signed in on this phone</label>}
         <button className="login-submit" disabled={busy || (choices && !csa)}>
           {busy ? <><span className="spinner" aria-hidden="true" /> Signing in…</> : choices ? 'Continue' : 'Sign in'}
         </button>
 
+        <BackHome />
       </form>
     </AuthShell>
   );

@@ -1615,17 +1615,32 @@ BEGIN
     IF @EditId = 0
     BEGIN
         DECLARE @Prefix NVARCHAR(10) = CONCAT('APP', YEAR(GETDATE()), '-');
-        DECLARE @Next INT = ISNULL((SELECT MAX(CAST(SUBSTRING(ApplicationNo, LEN(@Prefix) + 1, 10) AS INT))
-                                    FROM SchoolAcad.AdmissionApplication WITH (UPDLOCK, HOLDLOCK)
-                                    WHERE ApplicationNo LIKE @Prefix + '%'), 0) + 1;
-        DECLARE @ApplicationNo NVARCHAR(30) = CONCAT(@Prefix, RIGHT(CONCAT('0000', @Next), 4));
+        DECLARE @Next INT, @ApplicationNo NVARCHAR(30), @Lock INT, @Own BIT = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
+        BEGIN TRY
+            BEGIN TRAN;
+            -- admission rush: the number is taken and used under one lock, so people saving at the same moment wait
+            -- a few milliseconds for each other instead of getting the same number (and an error)
+            EXEC @Lock = sp_getapplock @Resource = N'admission-application-no', @LockMode = N'Exclusive', @LockTimeout = 30000;
+            IF @Lock < 0 THROW 50001, 'Many applications are being saved just now. Please press Save again.', 1;
 
-        INSERT INTO SchoolAcad.AdmissionApplication
-            (ApplicationNo, AcadYearId, ApplyingClassId, FirstName, MiddleName, LastName, Dob, Gender, FatherName, FatherMobileNo,
-             MotherName, MotherMobileNo, Email, Address, PreviousSchool, ApplicationStatus, CreatedUserId, LoginId)
-        VALUES
-            (@ApplicationNo, @AcadYearId, @ApplyingClassId, @FirstName, @MiddleName, @LastName, @Dob, @Gender, @FatherName, @FatherMobileNo,
-             @MotherName, @MotherMobileNo, @Email, @Address, @PreviousSchool, N'Pending', @CreatedUserId, @LoginId);
+            SET @Next = ISNULL((SELECT MAX(CAST(SUBSTRING(ApplicationNo, LEN(@Prefix) + 1, 10) AS INT))
+                                FROM SchoolAcad.AdmissionApplication
+                                WHERE ApplicationNo LIKE @Prefix + '%'), 0) + 1;
+            -- four digits, and more after 9999
+            SET @ApplicationNo = CONCAT(@Prefix, CASE WHEN @Next > 9999 THEN CAST(@Next AS NVARCHAR(10)) ELSE RIGHT(CONCAT('0000', @Next), 4) END);
+
+            INSERT INTO SchoolAcad.AdmissionApplication
+                (ApplicationNo, AcadYearId, ApplyingClassId, FirstName, MiddleName, LastName, Dob, Gender, FatherName, FatherMobileNo,
+                 MotherName, MotherMobileNo, Email, Address, PreviousSchool, ApplicationStatus, CreatedUserId, LoginId)
+            VALUES
+                (@ApplicationNo, @AcadYearId, @ApplyingClassId, @FirstName, @MiddleName, @LastName, @Dob, @Gender, @FatherName, @FatherMobileNo,
+                 @MotherName, @MotherMobileNo, @Email, @Address, @PreviousSchool, N'Pending', @CreatedUserId, @LoginId);
+            COMMIT TRAN;
+        END TRY
+        BEGIN CATCH
+            IF @Own = 1 AND @@TRANCOUNT > 0 ROLLBACK TRAN;
+            THROW;
+        END CATCH
 
         SET @Result = CONCAT('Application ', @ApplicationNo, ' saved successfully.');
     END
@@ -1704,7 +1719,12 @@ BEGIN
         , ModifiedUserId    = @CreatedUserId
         , ModifiedDateTime  = GETDATE()
         , LoginId           = @LoginId
-    WHERE ApplicationId = @ApplicationId;
+    WHERE ApplicationId = @ApplicationId AND ApplicationStatus = N'Pending';
+    IF @@ROWCOUNT = 0      -- admitted by someone else in the meantime
+    BEGIN
+        SET @Result = 'Application is not pending.';
+        RETURN 1;
+    END
 
     SET @Result = 'Application rejected successfully.';
     SET NOCOUNT OFF;
@@ -1782,11 +1802,33 @@ BEGIN
     BEGIN TRY
         BEGIN TRAN;
 
+        -- admission rush: one admission at a time (a few milliseconds each). The checks above are made again under the
+        -- lock, so two people cannot admit the same child, take the last seat twice or use the same roll number.
+        DECLARE @Lock INT, @Refused NVARCHAR(350);
+        EXEC @Lock = sp_getapplock @Resource = N'student-admission', @LockMode = N'Exclusive', @LockTimeout = 30000;
+        IF @Lock < 0 SET @Refused = 'Many students are being admitted just now. Please try again.';
+        ELSE IF NOT EXISTS (SELECT 1 FROM SchoolAcad.AdmissionApplication WITH (UPDLOCK) WHERE ApplicationId = @ApplicationId AND ApplicationStatus = N'Pending')
+            SET @Refused = 'Application is not pending.';
+        ELSE IF @MaxStrength IS NOT NULL
+            AND (SELECT COUNT(1) FROM SchoolAcad.StudentClassEnrollment E
+                 INNER JOIN SchoolAcad.StudAdmnInfo S ON S.StudentId = E.StudentId AND S.StudentStatus = N'Active'
+                 WHERE E.ClassSectionAllotmentId = @ClassSectionAllotmentId AND E.IsCurrent = 1) >= @MaxStrength
+            SET @Refused = CONCAT('Section is full (', @MaxStrength, ').');
+        ELSE IF @RollNo IS NOT NULL AND EXISTS (SELECT 1 FROM SchoolAcad.StudentClassEnrollment
+                                                WHERE ClassSectionAllotmentId = @ClassSectionAllotmentId AND RollNo = @RollNo AND IsCurrent = 1)
+            SET @Refused = CONCAT('Roll number ', @RollNo, ' is already used in this section.');
+        IF @Refused IS NOT NULL
+        BEGIN
+            COMMIT TRAN;       -- nothing was written; this only gives the lock back
+            SET @Result = @Refused;
+            RETURN 1;
+        END
+
         DECLARE @Prefix NVARCHAR(10) = CONCAT('ADM', YEAR(@AdmissionDate), '-');
         DECLARE @Next INT = ISNULL((SELECT MAX(CAST(SUBSTRING(AdmissionNo, LEN(@Prefix) + 1, 10) AS INT))
                                     FROM SchoolAcad.StudAdmnInfo WITH (UPDLOCK, HOLDLOCK)
                                     WHERE AdmissionNo LIKE @Prefix + '%'), 0) + 1;
-        SET @AdmissionNo = CONCAT(@Prefix, RIGHT(CONCAT('0000', @Next), 4));
+        SET @AdmissionNo = CONCAT(@Prefix, CASE WHEN @Next > 9999 THEN CAST(@Next AS NVARCHAR(10)) ELSE RIGHT(CONCAT('0000', @Next), 4) END);
 
         INSERT INTO SchoolAcad.StudAdmnInfo
             (AdmissionNo, AdmissionDate, AdmissionAcadYearId, AdmissionClassId, FirstName, MiddleName, LastName, Dob, Gender,

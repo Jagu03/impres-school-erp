@@ -15,6 +15,8 @@ import { AmcLock } from './components/Amc.jsx';
 import Portal from './pages/Portal.jsx';
 import { getPortalKey, portalByKey, portalMenu, usePortal } from './portal.jsx';
 
+const wasStudent = () => { try { return sessionStorage.getItem('erp.student') === '1'; } catch { return false; } };
+
 /** /login/:module: that module's sign-in page; an unknown name goes back to the start page. */
 function ModuleLogin() {
   const { module } = useParams();
@@ -27,7 +29,7 @@ function RequireAuth({ children }) {
   const where = useLocation();
   if (loading) return <div className="center-page">Connecting to the server…</div>;
   // remember the page asked for (e.g. the attendance QR link opened from a phone) so sign-in comes back to it
-  if (!session) return <Navigate to={portalByKey(getPortalKey()) ? `/login/${getPortalKey()}` : '/login'} replace state={where.pathname.startsWith('/app/') ? { next: `${where.pathname}${where.search}` } : undefined} />;
+  if (!session) return <Navigate to={wasStudent() ? '/student-login' : portalByKey(getPortalKey()) ? `/login/${getPortalKey()}` : '/login'} replace state={where.pathname.startsWith('/app/') ? { next: `${where.pathname}${where.search}` } : undefined} />;
   if (session.user.mustChangePassword) return <MustChangePassword />;
   if (session.user.otp?.mustSetup) return <MustSetupOtp />;
   return children;

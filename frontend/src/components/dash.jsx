@@ -50,6 +50,7 @@ const ICONS = {
   plus: 'M12 5v14M5 12h14',
   hostel: 'M3 21V9l9-6 9 6v12M9 21v-6h6v6M3 21h18',
   dayScholar: 'M4 19V8l8-4 8 4v11M8 19v-5h8v5M2 19h20M12 4V2',
+  rupee: 'M6 4h12M6 9h12M9 4a5 5 0 0 1 0 10H6l8 7',
 };
 export function Icon({ name, color }) {
   return (
@@ -62,13 +63,28 @@ export function Icon({ name, color }) {
   );
 }
 
-export function StatCard({ icon, color, label, value, sub, to }) {
+/**
+ * change: { value, text, upIsGood = true } — the arrow line under the number ("↑ 2.1% vs previous day").
+ * value > 0 is drawn ↑, < 0 ↓, 0 as "no change"; green when the move is good, red when it is not.
+ */
+function Change({ value, text, upIsGood = true }) {
+  const dir = value > 0 ? 1 : value < 0 ? -1 : 0;
+  const tone = dir === 0 ? 'flat' : (dir > 0) === upIsGood ? 'good' : 'bad';
+  return (
+    <div className={`dsh-change ${tone}`}>
+      <b>{dir > 0 ? '↑' : dir < 0 ? '↓' : '→'} {dir === 0 ? 'No change' : `${Math.abs(value)}%`}</b> {text}
+    </div>
+  );
+}
+
+export function StatCard({ icon, color, label, value, sub, to, change }) {
   const body = (
     <div className="tw:flex tw:items-center tw:gap-3">
       <Icon name={icon} color={color} />
       <div className="tw:min-w-0">
-        <div className="tw:text-2xl tw:font-bold tw:text-slate-900 tw:leading-tight">{value ?? '—'}</div>
+        <div className="dsh-val tw:text-2xl tw:font-bold tw:text-slate-900 tw:leading-tight">{value ?? '—'}</div>
         <div className="tw:text-[13px] tw:text-slate-600">{label}</div>
+        {change && <Change {...change} />}
         {sub && <div className="tw:text-xs tw:text-slate-400 tw:mt-0.5">{sub}</div>}
       </div>
     </div>

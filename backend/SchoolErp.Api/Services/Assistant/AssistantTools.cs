@@ -66,6 +66,14 @@ public sealed class AssistantTools(SchoolDb db, RightsService rights, ClaimsPrin
             Props(("from_date", "string", DateHelp), ("to_date", "string", DateHelp), ("class_section_id", "integer", "Optional.")), "from_date", "to_date"),
         Def("birthdays", "Students and staff whose birthday is today or in the next few days (name, class or department, date, days away).",
             Props(("days", "integer", "0 = today only, up to 30. Default 0."))),
+        Def("school_overview", "Whole-school figures from the Dashboard: active students (boys, girls, hostel, day scholars), staff (teaching / non-teaching), new admissions, pending applications, and the latest day's student attendance totals (date, present, absent, leave, half day, sections marked of all sections, present %, year %). Best first lookup for 'today's attendance', 'how many absent today', 'how many students / staff'. Check attendanceDate: it is the latest day marked, which may not be today.",
+            Props()),
+        Def("fee_summary", "This financial year's fee position: total raised (demand), collected, balance, overdue amount, students with overdue fees, and today's collection with receipt count and payment modes.",
+            Props()),
+        Def("fee_collection", "Fees collected between two dates (at most 366 days), grouped by Day, Mode (cash, UPI, card...), Class or Fee (fee head). Each row: label, receipts, students, amount.",
+            Props(("from_date", "string", DateHelp), ("to_date", "string", DateHelp), ("group_by", "string", "Day, Mode, Class or Fee. Default Day.")), "from_date", "to_date"),
+        Def("fee_pending", "Students with fees still to pay this financial year: count, total balance and overdue, and the students with the largest balance (name, admission no, class-section, balance, overdue, days overdue, next due date). Optionally one class (e.g. 'Class 5') and overdue only.",
+            Props(("class_name", "string", "Class name, e.g. 'Class 5' or 'LKG'. Optional."), ("overdue_only", "boolean", "Only students whose due date has passed. Optional."))),
     ];
 
     // ------------------------------------------------------------------ run
@@ -92,6 +100,10 @@ public sealed class AssistantTools(SchoolDb db, RightsService rights, ClaimsPrin
                 "events" => await EventsAsync(Date(input, "from_date"), Date(input, "to_date")),
                 "test_schedule" => await TestScheduleAsync(Date(input, "from_date"), Date(input, "to_date"), IntOpt(input, "class_section_id")),
                 "birthdays" => await BirthdaysAsync(IntOpt(input, "days") ?? 0),
+                "school_overview" => await SchoolOverviewAsync(),
+                "fee_summary" => await FeeSummaryAsync(),
+                "fee_collection" => await FeeCollectionAsync(Date(input, "from_date"), Date(input, "to_date"), Str(input, "group_by")),
+                "fee_pending" => await FeePendingAsync(Str(input, "class_name"), Bool(input, "overdue_only")),
                 _ => Error("This lookup does not exist."),
             };
             return JsonSerializer.Serialize(result, Json);
@@ -312,6 +324,89 @@ public sealed class AssistantTools(SchoolDb db, RightsService rights, ClaimsPrin
         return Rows(await db.FetchAsync("SchoolAcad.FetchBirthdays", new { Days = (byte)days }), "PersonType", "PersonName", "Detail", "ClassName", "SectionName", "Department", "NextBirthday", "DaysAway");
     }
 
+    private async Task<object> SchoolOverviewAsync()
+    {
+        if (!await rights.HasAsync(user, "DASHBOARD", RightType.View) || user.IsTeacher()) return NoRight("the whole-school figures");
+        var c = await db.FetchOneAsync("SchoolAcad.FetchDashboardCounts") ?? new Dictionary<string, object?>();
+        object? V(string k) => c.TryGetValue(k, out var v) ? v : null;
+        decimal N(string k) => V(k) is { } v ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : 0;
+        var marked = N("PresentCount") + N("AbsentCount") + N("LeaveCount") + N("HalfDayCount");
+        return new
+        {
+            academicYear = V("CurrentYearName"),
+            students = new { active = V("ActiveStudents"), boys = V("MaleStudents"), girls = V("FemaleStudents"), other = V("OtherGenderStudents"), hostel = V("HostelStudents"), dayScholars = V("DayScholarStudents"), discontinued = V("DiscontinuedStudents"), tc = V("TcStudents"), newAdmissionsThisYear = V("NewAdmissions"), pendingApplications = V("PendingApplications") },
+            staff = new { total = V("TotalStaff"), teaching = V("TeachingStaff"), nonTeaching = V("NonTeachingStaff") },
+            attendance = new
+            {
+                attendanceDate = V("AttendanceDate"), isToday = V("AttendanceDate") is DateOnly d && d == DateOnly.FromDateTime(DateTime.Today),
+                present = V("PresentCount"), absent = V("AbsentCount"), leave = V("LeaveCount"), halfDay = V("HalfDayCount"), studentsMarked = marked,
+                sectionsMarked = V("SectionsMarked"), sectionsTotal = V("ClassSections"),
+                presentPercent = marked > 0 ? Math.Round((N("PresentCount") + 0.5m * N("HalfDayCount")) * 100 / marked, 1) : (decimal?)null,
+                yearPresentPercent = V("YearAttendancePercent"),
+            },
+            work = new { openHomework = V("OpenHomework"), upcomingTestPapers = V("UpcomingPapers"), lessonPlansToReview = V("LessonPlansToReview"), marksToVerify = V("MarksToVerify") },
+        };
+    }
+
+    private async Task<object> FeeSummaryAsync()
+    {
+        if (!await AnyAsync("FEE_DASHBOARD", "FEE_REPORTS")) return NoRight("the fee figures");
+        var t = await db.FetchOneAsync("Fees.FetchFeeDashboard", new { FinYearId = (short?)null }) ?? new Dictionary<string, object?>();
+        var today = DateTime.Today;
+        var modes = await db.FetchAsync("Fees.FetchFeeCollectionSummary", new { FromDate = today, ToDate = today, GroupBy = "Mode" });
+        object? V(string k) => t.TryGetValue(k, out var v) ? v : null;
+        return new
+        {
+            financialYear = V("YearName"),
+            raised = V("Demand"), collected = V("Collected"), balance = V("Balance"), overdue = V("Overdue"), studentsWithOverdue = V("OverdueStudents"),
+            today = new { date = Iso(today), collected = V("TodayCollected"), receipts = V("TodayReceipts"), byMode = Rows(modes, "Label", "Receipts", "Amount") },
+            openCounters = V("OpenCounters"),
+            currency = "INR (Rs)",
+        };
+    }
+
+    private async Task<object> FeeCollectionAsync(DateTime from, DateTime to, string? groupBy)
+    {
+        if (!await AnyAsync("FEE_DASHBOARD", "FEE_REPORTS")) return NoRight("fee collection");
+        if (to < from) return Error("'to_date' must be on or after 'from_date'.");
+        if ((to - from).TotalDays > 366) return Error("Ask for at most one year at a time.");
+        var g = (groupBy ?? "Day").Trim().ToLowerInvariant() switch { "mode" => "Mode", "class" => "Class", "fee" or "head" or "feehead" => "Fee", _ => "Day" };
+        var rows = await db.FetchAsync("Fees.FetchFeeCollectionSummary", new { FromDate = from, ToDate = to, GroupBy = g });
+        return new
+        {
+            from = Iso(from), to = Iso(to), groupBy = g,
+            total = rows.Sum(r => r["Amount"] is { } a ? Convert.ToDecimal(a, CultureInfo.InvariantCulture) : 0),
+            receipts = g is "Day" or "Mode" ? rows.Sum(r => r["Receipts"] is { } x ? Convert.ToInt32(x) : 0) : (int?)null,
+            groups = Rows(rows, "Label", "Receipts", "Students", "Amount"),
+            note = g == "Day" ? "Days with no row had no collection." : null,
+        };
+    }
+
+    private async Task<object> FeePendingAsync(string? className, bool overdueOnly)
+    {
+        if (!await rights.HasAsync(user, "FEE_OUTSTANDING", RightType.View)) return NoRight("pending fees");
+        var t = await db.FetchOneAsync("Fees.FetchFeeDashboard", new { FinYearId = (short?)null });
+        if (t?["FinYearId"] is not { } fy) return Error("No current financial year is set up for fees.");
+        var rows = await db.FetchAsync("Fees.FetchFeeOutstanding", new { FinYearId = Convert.ToInt16(fy), ClassId = (int?)null, OverdueOnly = overdueOnly });
+        var q = Norm(className);
+        if (q.Length > 0)
+        {
+            var exact = rows.Where(r => Norm(S(r, "ClassName")) == q).ToList();
+            rows = exact.Count > 0 ? exact : rows.Where(r => Norm(S(r, "ClassName")).Contains(q) || Norm(S(r, "ClassSectionName")).Contains(q)).ToList();
+        }
+        decimal Sum(string k) => rows.Sum(r => r[k] is { } v ? Convert.ToDecimal(v, CultureInfo.InvariantCulture) : 0);
+        // parent phone numbers, gender and photos are left out
+        var top = rows.OrderByDescending(r => r["Balance"] is { } b ? Convert.ToDecimal(b, CultureInfo.InvariantCulture) : 0).ToList();
+        return new
+        {
+            financialYear = t["YearName"], className = className, overdueOnly,
+            students = rows.Count, totalBalance = Sum("Balance"), totalOverdue = Sum("Overdue"),
+            studentsOverdue = rows.Count(r => r["Overdue"] is { } o && Convert.ToDecimal(o, CultureInfo.InvariantCulture) > 0),
+            largest = Rows(top, "StudentName", "AdmissionNo", "ClassSectionName", "Balance", "Overdue", "DaysOverdue", "NextDue"),
+            currency = "INR (Rs)",
+        };
+    }
+
     // ------------------------------------------------------------------ rights helpers
 
     private int? RestrictTo => user.IsTeacher() ? user.StaffId() ?? NoStaff : null;
@@ -379,6 +474,9 @@ public sealed class AssistantTools(SchoolDb db, RightsService rights, ClaimsPrin
         if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out n)) return n;
         throw new BadInput($"'{k}' must be a whole number.");
     }
+
+    private static bool Bool(IReadOnlyDictionary<string, JsonElement> i, string k)
+        => i.TryGetValue(k, out var v) && (v.ValueKind == JsonValueKind.True || (v.ValueKind == JsonValueKind.String && bool.TryParse(v.GetString(), out var b) && b));
 
     private static int Int(IReadOnlyDictionary<string, JsonElement> i, string k) => IntOpt(i, k) ?? throw new BadInput($"'{k}' is needed.");
 

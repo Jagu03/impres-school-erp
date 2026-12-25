@@ -11,6 +11,27 @@ export const tokenStore = {
   clear: () => sessionStorage.removeItem(TOKEN_KEY),
 };
 
+/*
+ * A phone that stays signed in: its pass is in a cookie this page cannot read; here is only the note that there is one.
+ * The short sign-in is renewed with it, once for all waiting requests.
+ */
+const PHONE_KEY = 'erp.phone';
+export const isPhone = /Android|iPhone|iPad|Mobile/.test(navigator.userAgent);
+export const phoneSignIn = {
+  on: () => { try { return localStorage.getItem(PHONE_KEY) === '1'; } catch { return false; } },
+  set: (v) => { try { if (v) localStorage.setItem(PHONE_KEY, '1'); else localStorage.removeItem(PHONE_KEY); } catch { /* private mode */ } },
+  /** Sign out on this phone, also on the server. */
+  end: () => { if (!phoneSignIn.on()) return; phoneSignIn.set(false); api.post('/auth/login/phone/end').catch(() => {}); },
+};
+let renewing = null;
+export function renewPhone() {
+  renewing ??= api.post('/auth/login/phone')
+    .then((r) => { tokenStore.set(r.data.token); return r.data; })
+    .catch((e) => { if ([401, 404].includes(e.response?.status)) phoneSignIn.set(false); throw e; })
+    .finally(() => { renewing = null; });
+  return renewing;
+}
+
 api.interceptors.request.use((cfg) => {
   const t = tokenStore.get();
   if (t) cfg.headers.Authorization = `Bearer ${t}`;
@@ -30,7 +51,15 @@ api.interceptors.response.use(
     // server stopped / being updated (IIS app_offline, 502-504) or not reachable: show the maintenance message
     if (!err.response && err.code !== 'ERR_CANCELED') window.dispatchEvent(new Event('server-down'));
     if ([502, 503, 504].includes(err.response?.status)) window.dispatchEvent(new Event('server-down'));
-    if (err.response?.status === 401 && !err.config.url.includes('/auth/login') && !err.config.url.includes('/auth/otp')) onUnauthorized();
+    if (err.response?.status === 401 && !err.config.url.includes('/auth/login') && !err.config.url.includes('/auth/otp')) {
+      if (phoneSignIn.on() && !err.config.renewed) {
+        const again = () => api({ ...err.config, renewed: true });
+        // another request may have renewed it meanwhile
+        if (tokenStore.get() && err.config.headers.Authorization !== `Bearer ${tokenStore.get()}`) return again();
+        return renewPhone().then(again, (e) => { if (!phoneSignIn.on()) onUnauthorized(); throw e; });
+      }
+      onUnauthorized();
+    }
     // AMC expired / not active: the server refuses everything; the app shows the lock screen (components/Amc.jsx)
     if (err.response?.status === 403 && err.response.data?.code === 'AMC_EXPIRED') window.dispatchEvent(new CustomEvent('amc-locked', { detail: err.response.data }));
     // IP control refused this address while signed in: end the session here (sign-in shows its own message)

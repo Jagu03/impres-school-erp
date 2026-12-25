@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { Flash } from '../components/alerts.jsx';
 import { useAuth } from '../auth.jsx';
+import { usePhone } from '../components/MobileNav.jsx';
 import { useLookups } from '../components/MasterPage.jsx';
 import { dayColour, typeColours } from '../components/ui.jsx';
 import { fmtDate, fmtTimeRange } from '../format.js';
@@ -75,7 +76,47 @@ export function WeekGrid({ days, periods, cellFor, onCellClick, selected }) {
   );
 }
 
+/** The same week on a phone: pick a day and see its periods as a list. The week table is kept for printing. */
+function DayList({ days, periods, cellFor, ...rest }) {
+  const today = new Date().getDay();   // 1 = Monday, as in the timetable
+  const [picked, setPicked] = useState(null);
+  const day = picked ?? (days.some((d) => d.day === today) ? today : days[0]?.day);
+  if (!periods.length || !days.length) return <WeekGrid days={days} periods={periods} cellFor={cellFor} {...rest} />;
+  return (
+    <>
+      <div className="card tt-phone">
+        <div className="stu-daypick" role="tablist" aria-label="Day" style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}>
+          {days.map((d) => (
+            <button key={d.day} type="button" role="tab" aria-selected={day === d.day} aria-label={d.name} className={day === d.day ? 'on' : ''}
+              style={{ '--dc': dayColour(d.day) }} onClick={() => setPicked(d.day)}>{d.name.slice(0, 3)}{d.day === today && <i>•</i>}</button>
+          ))}
+        </div>
+        <div className="stu-today">
+          {periods.map((p) => {
+            const time = <small>{fmtTimeRange(p.startTime, p.endTime)}</small>;
+            if (p.isBreak) return <div key={p.periodId} className="stu-period brk"><span className="stu-period-time">{time}</span><span className="stu-period-sub">{iconFor(p.periodName) ?? '☕'} {p.periodName}</span></div>;
+            const c = cellFor(day, p);
+            const items = c?.items ?? (c ? [c] : []);
+            return (
+              <div key={p.periodId} className="stu-period" style={{ '--dc': dayColour(day) }}>
+                <span className="stu-period-time">{p.periodName}{time}</span>
+                <span className="stu-period-sub">{c ? items.map((it) => it.title).join(' / ') : <span className="muted">Free</span>}</span>
+                <span className="stu-period-staff">
+                  {c?.group && <span className="tt-phone-line">⇄ {c.group}</span>}
+                  {items.map((it) => <span key={it.title} className="tt-phone-line">{[c.items && it.title, it.subtitle, it.note].filter(Boolean).join(' · ')}</span>)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="tt-print-only"><WeekGrid days={days} periods={periods} cellFor={cellFor} {...rest} /></div>
+    </>
+  );
+}
+
 function MyTimetable() {
+  const Grid = usePhone() ? DayList : WeekGrid;
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   useEffect(() => { api.get('/timetable/my').then((r) => setData(r.data)).catch((e) => setError(errorText(e))); }, []);
@@ -84,7 +125,7 @@ function MyTimetable() {
   return (
     <>
       <h3>{data.title}</h3>
-      <WeekGrid days={data.days} periods={data.periods}
+      <Grid days={data.days} periods={data.periods}
         cellFor={(day, p) => {
           const c = data.cells.find((x) => x.dayOfWeek === day && x.periodId === p.periodId);
           return c ? { title: c.title, subtitle: c.subtitle, note: roomText(c.note, c.roomName), group: c.electiveGroupName } : null;
@@ -284,6 +325,8 @@ function ClassTimetable({ canEdit }) {
   // finalized for a range that has not ended (Timetable Finalization): read-only
   const locked = data?.locked;
   const editable = canEdit && !locked;
+  const phone = usePhone();
+  const Grid = phone && !canEdit ? DayList : WeekGrid;   // the planner keeps the week, where a cell is tapped to change it
 
   return (
     <>
@@ -405,7 +448,7 @@ function ClassTimetable({ canEdit }) {
         <TimetableDetails data={data} className={(lookups['class-sections'] ?? []).find((o) => String(o.id) === String(csId))?.name ?? ''} />
       )}
       {data && view === 'grid' && (
-        <WeekGrid days={data.days} periods={data.periods} selected={sel}
+        <Grid days={data.days} periods={data.periods} selected={sel}
           onCellClick={editable ? pick : undefined}
           cellFor={(day, p) => {
             const es = entriesAt(day, p.periodId);

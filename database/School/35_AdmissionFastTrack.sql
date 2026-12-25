@@ -242,6 +242,10 @@ BEGIN
         ELSE IF @AdmissionDate <= @Dob SET @Msg = N'The admission date must be after the date of birth.';
         ELSE IF @Stop IS NOT NULL AND NOT EXISTS (SELECT 1 FROM Transport.Stop WHERE StopId = @Stop AND IsActive = 1) SET @Msg = N'The bus stop is not active.';
 
+        -- when another desk takes the seat or the roll number we picked in the same moment, pick again
+        DECLARE @PickCsa BIT, @PickRoll BIT, @Try INT;
+        SELECT @PickCsa = CASE WHEN @Csa IS NULL THEN 1 ELSE 0 END, @PickRoll = CASE WHEN @Roll IS NULL AND ISNULL(@AutoRollNo, 1) = 1 THEN 1 ELSE 0 END, @Try = 1;
+        PickAgain:
         IF @Msg IS NULL AND @Csa IS NULL
         BEGIN
             -- pick a section of the class and year applied for that still has room
@@ -283,7 +287,15 @@ BEGIN
                 VALUES (@StudentId, @BatchNo, CASE WHEN @Stop IS NOT NULL THEN 1 ELSE ISNULL(@Needs, 0) END, @Stop, @CreatedUserId, @LoginId);
                 SET @Msg = N'Admitted.';
             END
-            ELSE SET @No = NULL;
+            ELSE
+            BEGIN
+                SET @No = NULL;
+                IF @Try < 25 AND ((@PickRoll = 1 AND @Msg LIKE N'Roll number % is already used%') OR (@PickCsa = 1 AND @Msg LIKE N'Section is full%'))
+                BEGIN
+                    SELECT @Try += 1, @Msg = NULL, @Csa = CASE WHEN @PickCsa = 1 THEN NULL ELSE @Csa END, @Roll = CASE WHEN @PickRoll = 1 THEN NULL ELSE @Roll END;
+                    GOTO PickAgain;
+                END
+            END
         END
 
         INSERT INTO @Out (ApplicationId, ApplicationNo, StudentName, StudentId, AdmissionNo, ClassSectionAllotmentId, ClassSectionName, RollNo, StudentType, HasLogin, Ok, Message)

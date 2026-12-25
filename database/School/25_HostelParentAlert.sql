@@ -187,6 +187,8 @@ BEGIN
     LEFT JOIN SchoolAcad.ClassMaster CM ON CM.ClassId = CSA.ClassId
     LEFT JOIN SchoolAcad.SectionMaster SM ON SM.SectionId = CSA.SectionId
     WHERE CAST(P.EventTime AS DATE) BETWEEN @FromDate AND @ToDate AND (@AlertType IS NULL OR P.AlertType = @AlertType)
+      -- the hostel office does not see the notices of the whole school (46_ParentNotices.sql)
+      AND P.AlertType NOT IN (N'DayAbsent', N'Bus', N'Homework', N'Circular', N'Fees', N'LeaveReply')
     ORDER BY P.EventTime DESC, P.AlertId DESC;
 END
 GO

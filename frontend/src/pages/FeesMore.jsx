@@ -582,45 +582,47 @@ export function DueReports() {
     if (summary) return [
       { key: 'l', label: VIEWS.find(([k]) => k === view)[1].slice(3), text: (r) => r.label, cell: (r) => (view === 'Fee' ? <><span className="fee-chip" style={{ '--fc': r.color ?? '#2563eb' }}>■</span> {r.label}</> : <b>{r.label}</b>) },
       { key: 's', label: 'Students', text: (r) => String(r.students) },
-      { key: 'r', label: 'Fees raised', text: (r) => String(r.raised), cell: (r) => rs(r.raised) },
-      { key: 'd', label: 'Concession / waived', text: (r) => String(r.reduced), cell: (r) => (Number(r.reduced) ? rs(r.reduced) : '—') },
-      { key: 'p', label: 'Paid', text: (r) => String(r.paid), cell: (r) => rs(r.paid) },
+      { key: 'r', label: 'Fees raised', money: true, sum: true, text: (r) => String(r.raised), cell: (r) => rs(r.raised) },
+      { key: 'd', label: 'Concession / waived', money: true, sum: true, text: (r) => String(r.reduced), cell: (r) => (Number(r.reduced) ? rs(r.reduced) : '—') },
+      { key: 'p', label: 'Paid', money: true, sum: true, text: (r) => String(r.paid), cell: (r) => rs(r.paid) },
       { key: 'pc', label: 'Collected %', text: (r) => { const net = Number(r.raised) - Number(r.reduced); return net > 0 ? `${Math.round((Number(r.paid) / net) * 100)}%` : '—'; } },
-      { key: 'b', label: 'Balance', text: (r) => String(r.balance), cell: (r) => <div className="fee-barcell"><div className="fee-bar small warn"><i style={{ width: `${(Number(r.balance) / max) * 100}%` }} /></div><b>{rs(r.balance)}</b></div> },
-      { key: 'o', label: 'Overdue', text: (r) => String(r.overdue), cell: (r) => (Number(r.overdue) > 0 ? <span className="fee-bad">{rs(r.overdue)}</span> : '—') },
+      { key: 'b', label: 'Balance', money: true, sum: true, text: (r) => String(r.balance), cell: (r) => <div className="fee-barcell"><div className="fee-bar small warn"><i style={{ width: `${(Number(r.balance) / max) * 100}%` }} /></div><b>{rs(r.balance)}</b></div> },
+      { key: 'o', label: 'Overdue', money: true, sum: true, text: (r) => String(r.overdue), cell: (r) => (Number(r.overdue) > 0 ? <span className="fee-bad">{rs(r.overdue)}</span> : '—') },
       { key: 'os', label: 'Students overdue', text: (r) => String(r.overdueStudents) },
     ];
     if (view === 'Defaulters') return [
-      { key: 'pick', label: '✓', text: () => '', cell: (r) => <input type="checkbox" checked={picked.has(r.studentId)} onChange={() => toggle(r.studentId)} aria-label={`Pick ${r.studentName}`} /> },
+      { key: 'pick', label: '✓', export: false, filter: 'none', text: () => '', cell: (r) => <input type="checkbox" checked={picked.has(r.studentId)} onChange={() => toggle(r.studentId)} aria-label={`Pick ${r.studentName}`} /> },
       { key: 'cls', label: 'Class', text: (r) => r.classSectionName ?? '', filter: 'select' },
       { key: 'st', label: 'Student', text: (r) => r.studentName, cell: (r) => <><b>{r.studentName}</b><div className="muted small">Adm {r.admissionNo ?? '—'}{r.studentStatus !== 'Active' ? ` · ${r.studentStatus}` : ''}</div></> },
       { key: 'fa', label: 'Father', text: (r) => r.fatherName ?? '' },
       { key: 'ph', label: 'Parent mobile', text: (r) => r.parentMobile ?? '' },
-      { key: 'o', label: 'Overdue', text: (r) => String(r.overdue), cell: (r) => <b className="fee-bad">{rs(r.overdue, 2)}</b> },
-      { key: 'a1', label: '1-30 days', text: (r) => String(r.age30), cell: (r) => (Number(r.age30) ? rs(r.age30) : '—') },
-      { key: 'a2', label: '31-60', text: (r) => String(r.age60), cell: (r) => (Number(r.age60) ? rs(r.age60) : '—') },
-      { key: 'a3', label: '61-90', text: (r) => String(r.age90), cell: (r) => (Number(r.age90) ? rs(r.age90) : '—') },
-      { key: 'a4', label: '90+ days', text: (r) => String(r.age90Plus), cell: (r) => (Number(r.age90Plus) ? <span className="fee-bad">{rs(r.age90Plus)}</span> : '—') },
-      { key: 'fi', label: 'Fines in it', text: (r) => String(r.fines), cell: (r) => (Number(r.fines) ? rs(r.fines) : '—') },
+      { key: 'o', label: 'Overdue', money: true, sum: true, text: (r) => String(r.overdue), cell: (r) => <b className="fee-bad">{rs(r.overdue, 2)}</b> },
+      { key: 'a1', label: '1-30 days', money: true, sum: true, text: (r) => String(r.age30), cell: (r) => (Number(r.age30) ? rs(r.age30) : '—') },
+      { key: 'a2', label: '31-60', money: true, sum: true, text: (r) => String(r.age60), cell: (r) => (Number(r.age60) ? rs(r.age60) : '—') },
+      { key: 'a3', label: '61-90', money: true, sum: true, text: (r) => String(r.age90), cell: (r) => (Number(r.age90) ? rs(r.age90) : '—') },
+      { key: 'a4', label: '90+ days', money: true, sum: true, text: (r) => String(r.age90Plus), cell: (r) => (Number(r.age90Plus) ? <span className="fee-bad">{rs(r.age90Plus)}</span> : '—') },
+      { key: 'fi', label: 'Fines in it', money: true, sum: true, text: (r) => String(r.fines), cell: (r) => (Number(r.fines) ? rs(r.fines) : '—') },
       { key: 'dl', label: 'Oldest late by', text: (r) => String(r.daysOverdue), cell: (r) => <span className={`status ${r.daysOverdue > 60 ? 's-bad' : 's-warn'}`}>{r.daysOverdue} days</span> },
-      { key: 'b', label: 'Total balance', text: (r) => String(r.balance), cell: (r) => rs(r.balance, 2) },
+      { key: 'b', label: 'Total balance', money: true, sum: true, text: (r) => String(r.balance), cell: (r) => rs(r.balance, 2) },
     ];
     return [
       { key: 'due', label: 'Due date', text: (r) => fmtDate(r.dueDate), cell: (r) => <><b>{fmtDate(r.dueDate)}</b><div className="muted small">{r.daysLeft === 0 ? 'today' : `in ${r.daysLeft} days`}</div></> },
       { key: 'cls', label: 'Class', text: (r) => r.classSectionName ?? '', filter: 'select' },
       { key: 'st', label: 'Student', text: (r) => r.studentName, cell: (r) => <><b>{r.studentName}</b><div className="muted small">Adm {r.admissionNo ?? '—'}</div></> },
       { key: 'fee', label: 'Fee', text: (r) => `${r.headName} · ${r.subHeadName}`, filter: 'select' },
-      { key: 'b', label: 'Amount due', text: (r) => String(r.balance), cell: (r) => <b>{rs(r.balance, 2)}</b> },
+      { key: 'b', label: 'Amount due', money: true, sum: true, text: (r) => String(r.balance), cell: (r) => <b>{rs(r.balance, 2)}</b> },
       { key: 'fa', label: 'Father', text: (r) => r.fatherName ?? '' },
       { key: 'ph', label: 'Parent mobile', text: (r) => r.parentMobile ?? '' },
     ];
   }, [view, summary, max, picked]); // eslint-disable-line react-hooks/exhaustive-deps
-  const grid = useGrid(rows ?? [], columns, { search, id: `fee-due-${view}`, title: `Due report (${view.toLowerCase()}) ${year?.yearName ?? ''} as on ${fmtDate(asOn)}`, pageSize: 50 });
+  const grid = useGrid(rows ?? [], columns, { search, id: `fee-due-${view}`, title: { Class: 'Fee dues by class', Fee: 'Fee dues by fee', Month: 'Fee dues by month', Defaulters: 'Fee defaulters', Upcoming: 'Fees coming due' }[view] ?? 'Due report',
+    meta: [['Financial year', year?.yearName], ['As on', fmtDate(asOn)], ['Class', classId ? look?.classes.find((c) => String(c.classId) === String(classId))?.className : 'All classes'],
+      ...(view === 'Defaulters' && days ? [['Late by', `${days} days or more`]] : view === 'Upcoming' ? [['Due within', `${days} days`]] : [])], pageSize: 50 });
   const t = summary ? (rows ?? []).reduce((a, r) => ({ raised: a.raised + Number(r.raised), paid: a.paid + Number(r.paid), bal: a.bal + Number(r.balance), over: a.over + Number(r.overdue) }), { raised: 0, paid: 0, bal: 0, over: 0 }) : null;
   const notice = (ids, mode) => printNotices({ studentIds: ids.join(','), classId: classId || undefined }, letterhead, asOn, payBy, mode);
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="rose" title="Due Reports" text="What is still to be collected: by class, by fee, by due month, the defaulters with how long they are late, and the fees coming due. Print due notices for the parents."
+    <div className="hostel-page rpt">
+      <HostelBanner tone="rose" title="Due Reports" text="What is still to be collected, who is late, and what comes due next. Print due notices for the parents."
         art={<span className="tc-pump" aria-hidden="true">🔔</span>} />
       <div className="page-head tc-range">
         <YearSelect years={look?.years} value={yearId} onChange={setYearId} />

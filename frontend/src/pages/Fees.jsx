@@ -1265,35 +1265,36 @@ export function FeeReports() {
   const total = (rows ?? []).reduce((a, r) => a + Number(r.amount), 0);
   const max = Math.max(1, ...(rows ?? []).map((r) => Number(r.amount)));
   const GROUPS = [['Day', '📅 Day'], ['Fee', '🏷️ Fee'], ['Class', '🎓 Class'], ['Mode', '💳 Payment mode'], ['Counter', '🏧 Counter'], ['Cashier', '👤 Cashier']];
+  // one receipt can hold many fees and payment modes, so receipts add up only for these groups
+  const once = ['Day', 'Class', 'Counter', 'Cashier'].includes(by);
+  const best = (rows ?? []).reduce((a, r) => (!a || Number(r.amount) > Number(a.amount) ? r : a), null);
+  const period = [['Period', `${fmtDate(from)} to ${fmtDate(to)}`]];
   const sumCols = useMemo(() => [
     { key: 'l', label: GROUPS.find(([k]) => k === by)?.[1].slice(3) ?? 'Group', text: (r) => r.label },
-    { key: 'r', label: 'Receipts', text: (r) => String(r.receipts) },
+    { key: 'r', label: 'Receipts', text: (r) => String(r.receipts), sum: once },
     { key: 's', label: 'Students', text: (r) => String(r.students) },
-    { key: 'a', label: 'Amount', text: (r) => String(r.amount), cell: (r) => <div className="fee-barcell"><div className="fee-bar small"><i style={{ width: `${(Number(r.amount) / max) * 100}%` }} /></div><b>{rs(r.amount, 2)}</b></div> },
+    { key: 'a', label: 'Amount', money: true, sum: true, text: (r) => String(r.amount), cell: (r) => <div className="fee-barcell"><div className="fee-bar small"><i style={{ width: `${(Number(r.amount) / max) * 100}%` }} /></div><b>{rs(r.amount, 2)}</b></div> },
     { key: 'p', label: 'Share', text: (r) => (total ? `${((Number(r.amount) / total) * 100).toFixed(1)}%` : '') },
   ], [by, max, total]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sumGrid = useGrid(rows ?? [], sumCols, { id: `fee-sum-${by}`, title: `Fee collection by ${by.toLowerCase()} ${fmtDate(from)} to ${fmtDate(to)}`, pageSize: 50 });
+  const sumGrid = useGrid(rows ?? [], sumCols, { id: `fee-sum-${by}`, title: `Fee collection by ${GROUPS.find(([k]) => k === by)[1].slice(3).toLowerCase()}`, meta: period, pageSize: 50 });
   const bookCols = useMemo(() => [
     { key: 'no', label: 'Receipt no.', text: (r) => r.receiptNo },
     { key: 'dt', label: 'Date', text: (r) => fmtDateTime(r.receiptDate) },
     { key: 'st', label: 'Student', text: (r) => r.studentName },
     { key: 'cls', label: 'Class', text: (r) => r.classSectionName ?? '', filter: 'select' },
     { key: 'fees', label: 'Fees', text: (r) => r.fees ?? '' },
-    { key: 'cash', label: 'Cash', text: (r) => (r.status === 'Active' ? String(r.cashAmount) : '0') },
-    { key: 'oth', label: 'UPI / card / bank', text: (r) => (r.status === 'Active' ? String(r.otherAmount) : '0') },
-    { key: 'amt', label: 'Total', text: (r) => (r.status === 'Active' ? String(r.totalAmount) : '0'), cell: (r) => (r.status === 'Active' ? <b>{rs(r.totalAmount, 2)}</b> : <span className="muted">cancelled</span>) },
+    { key: 'cash', label: 'Cash', money: true, sum: true, text: (r) => (r.status === 'Active' ? String(r.cashAmount) : '0') },
+    { key: 'oth', label: 'UPI / card / bank', money: true, sum: true, text: (r) => (r.status === 'Active' ? String(r.otherAmount) : '0') },
+    { key: 'amt', label: 'Total', money: true, sum: true, text: (r) => (r.status === 'Active' ? String(r.totalAmount) : '0'), cell: (r) => (r.status === 'Active' ? <b>{rs(r.totalAmount, 2)}</b> : <span className="muted">cancelled</span>) },
     { key: 'md', label: 'Modes', text: (r) => r.modes ?? '', filter: 'select' },
     { key: 'ctr', label: 'Counter', text: (r) => r.counterName, filter: 'select' },
     { key: 'status', label: 'Status', text: (r) => r.status, filter: 'select' },
   ], []);
-  const bookGrid = useGrid(book ?? [], bookCols, { id: 'fee-daybook', title: `Fee day book ${fmtDate(from)} to ${fmtDate(to)}`, pageSize: 50 });
+  const bookGrid = useGrid(book ?? [], bookCols, { id: 'fee-daybook', title: 'Fee day book', meta: period, pageSize: 50 });
   const act = (book ?? []).filter((r) => r.status === 'Active');
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="violet" title="Collection Reports" text="What was collected between two dates, by day, fee, class, payment mode, counter or cashier, and the day book with every receipt. Export to Excel, Word or PDF."
-        art={<span className="tc-pump" aria-hidden="true">📊</span>}>
-        <div className="hb-stats"><span><b>{rs(total)}</b> collected</span></div>
-      </HostelBanner>
+    <div className="hostel-page rpt">
+      <HostelBanner tone="violet" title="Collection Reports" text="Pick the dates to see what was collected. Use Excel, Word or PDF above the table to print or share it." />
       <div className="page-head tc-range">
         <div className="bed-legend">{[['Today', 0], ['7 days', -6], ['30 days', -29], ['90 days', -89]].map(([l, a]) => <button key={l} type="button" className={`chip ${from === plus(a) && to === isoDate() ? 'on' : ''}`} onClick={() => { setFrom(plus(a)); setTo(isoDate()); }}>{l}</button>)}</div>
         <label className="hostel-filter">From<DateInput value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
@@ -1304,6 +1305,8 @@ export function FeeReports() {
       {view === 'summary' ? (
         <>
           <div className="fee-tabs small"><span className="muted small">Group by</span>{GROUPS.map(([k, l]) => <button key={k} type="button" className={`chip ${by === k ? 'on' : ''}`} onClick={() => setBy(k)}>{l}</button>)}</div>
+          <div className="hw-tiles">{[['Total collected', rs(total), '#16a34a'], ...(once ? [['Receipts', (rows ?? []).reduce((a, r) => a + Number(r.receipts), 0), '#2563eb']] : []),
+            ...(best ? [[`Highest: ${best.label}`, rs(best.amount), '#2563eb']] : [])].map(([l, v, c]) => <div key={l} className="hw-tile static" style={{ '--c': c }}><b>{v}</b><span>{l}</span></div>)}</div>
           <GridTable grid={sumGrid} rowKey={(r) => r.label} loading={!rows} total={rows?.length ?? 0} empty="Nothing collected in these dates." />
         </>
       ) : (
@@ -1338,28 +1341,26 @@ export function FeeOutstanding() {
     { key: 'st', label: 'Student', text: (r) => r.studentName, cell: (r) => <><b>{r.studentName}</b><div className="muted small">Adm {r.admissionNo ?? '—'}</div></> },
     { key: 'fa', label: 'Father', text: (r) => r.fatherName ?? '' },
     { key: 'ph', label: 'Parent mobile', text: (r) => r.parentMobile ?? '' },
-    { key: 'raised', label: 'Fee amount', text: (r) => String(r.raised), cell: (r) => rs(r.raised, 2) },
-    { key: 'paid', label: 'Paid amount', text: (r) => String(r.paid), cell: (r) => rs(r.paid, 2) },
-    { key: 'bal', label: 'Balance amount', text: (r) => String(r.balance), cell: (r) => <b>{rs(r.balance, 2)}</b> },
-    { key: 'over', label: 'Overdue amount', text: (r) => String(r.overdue), cell: (r) => (r.overdue > 0 ? <span className="fee-bad">{rs(r.overdue, 2)}</span> : '—') },
+    { key: 'raised', label: 'Fee amount', money: true, sum: true, text: (r) => String(r.raised), cell: (r) => rs(r.raised, 2) },
+    { key: 'paid', label: 'Paid amount', money: true, sum: true, text: (r) => String(r.paid), cell: (r) => rs(r.paid, 2) },
+    { key: 'bal', label: 'Balance amount', money: true, sum: true, text: (r) => String(r.balance), cell: (r) => <b>{rs(r.balance, 2)}</b> },
+    { key: 'over', label: 'Overdue amount', money: true, sum: true, text: (r) => String(r.overdue), cell: (r) => (r.overdue > 0 ? <span className="fee-bad">{rs(r.overdue, 2)}</span> : '—') },
     { key: 'days', label: 'Days late', text: (r) => String(r.daysOverdue), cell: (r) => (r.daysOverdue > 0 ? <span className={`status ${r.daysOverdue > 30 ? 's-bad' : 's-warn'}`}>{r.daysOverdue} days</span> : '—') },
     { key: 'next', label: 'Next due', text: (r) => day(r.nextDue) },
   ], []);
   const year = look?.years.find((y) => y.finYearId === yearId);
-  const grid = useGrid(rows ?? [], columns, { search, id: 'fee-outstanding', title: `Fee outstanding ${year?.yearName ?? ''}`, pageSize: 50 });
+  const grid = useGrid(rows ?? [], columns, { search, id: 'fee-outstanding', title: 'Fee outstanding',
+    meta: [['Financial year', year?.yearName], ['Class', classId ? look?.classes.find((c) => String(c.classId) === String(classId))?.className : 'All classes'], ...(overdueOnly ? [['Showing', 'Only overdue']] : [])], pageSize: 50 });
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="rose" title="Fee Outstanding" text="Students with fees still to pay, class by class, with how late they are and the parent's mobile. Export the list to call or remind parents."
-        art={<span className="tc-pump" aria-hidden="true">⏳</span>}>
-        <div className="hb-stats"><span><b>{(rows ?? []).length}</b> students</span><span><b>{rs(t.bal)}</b> balance</span><span><b>{rs(t.over)}</b> overdue</span></div>
-      </HostelBanner>
+    <div className="hostel-page rpt">
+      <HostelBanner tone="rose" title="Fee Outstanding" text="Students with fees still to pay, how late they are, and the parent's mobile to call." />
       <div className="page-head tc-range">
         <YearSelect years={look?.years} value={yearId} onChange={setYearId} />
         <label className="hostel-filter">Class<select value={classId} onChange={(e) => setClassId(e.target.value)}><option value="">All classes</option>{(look?.classes ?? []).map((c) => <option key={c.classId} value={c.classId}>{c.className}</option>)}</select></label>
         <label className="check small"><input type="checkbox" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.target.checked)} /> Only overdue</label>
         <input className="search" placeholder="Search student, father, mobile…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
-      <div className="hw-tiles">{[['Fee amount', rs(t.raised), '#2563eb'], ['Paid', rs(t.paid), '#16a34a'], ['Balance', rs(t.bal), '#ea580c'], ['Overdue', rs(t.over), '#dc2626'], ['Students late', t.late, '#7c3aed']].map(([l, v, c]) => <div key={l} className="hw-tile" style={{ '--c': c }}><b>{v}</b><span>{l}</span></div>)}</div>
+      <div className="hw-tiles">{[['Students', (rows ?? []).length, '#2563eb'], ['Fee amount', rs(t.raised), '#2563eb'], ['Paid', rs(t.paid), '#16a34a'], ['Balance', rs(t.bal), '#ea580c'], ['Overdue', rs(t.over), '#dc2626'], ['Students late', t.late, '#dc2626']].map(([l, v, c]) => <div key={l} className="hw-tile" style={{ '--c': c }}><b>{v}</b><span>{l}</span></div>)}</div>
       <Flash error={error} />
       <GridTable grid={grid} rowKey={(r) => r.studentId} loading={!rows} total={rows?.length ?? 0} empty="🎉 No fees outstanding here." rowClass={(r) => (r.daysOverdue > 30 ? 'fee-row-late' : '')} />
     </div>

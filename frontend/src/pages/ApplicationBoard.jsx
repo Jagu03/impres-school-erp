@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GridTable, TypeBadge, useGrid, EditBtn } from '../components/ui.jsx';
 import { fmtDate } from '../format.js';
@@ -15,7 +15,15 @@ export const ageOn = (dob, on = new Date()) => {
   if (on.getMonth() < d.getMonth() || (on.getMonth() === d.getMonth() && on.getDate() < d.getDate())) a -= 1;
   return a;
 };
-const STATUS = [['Pending', '#b7791f'], ['Approved', '#1f8a4c'], ['Rejected', '#c4372f']];
+const STATUS = [['Pending', 't-warn', 'Waiting for admission'], ['Approved', 't-ok', 'Admitted'], ['Rejected', 't-bad', 'Rejected']];
+
+/** Long lists open quickly: the first rows now, the rest with "Show more". Starts again when the list changes. */
+export function useMore(list, step = 60) {
+  const [n, setN] = useState(step);
+  useEffect(() => setN(step), [list, step]);
+  const left = list.length - n;
+  return [list.slice(0, n), left > 0 && <button type="button" className="btn sf-more" onClick={() => setN(n + step)}>Show {Math.min(step, left)} more ({left} left)</button>];
+}
 
 const COLUMNS = [
   { key: 'applicationNo', label: 'Application no', text: (a) => a.applicationNo },
@@ -42,33 +50,30 @@ export function ApplicationBoard({ rows, allRows, loaded, rights, onEdit }) {
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
   }, [inStatus]);
   const list = useMemo(() => inStatus.filter((a) => !cls || a.className === cls), [inStatus, cls]);
+  const [shown, more] = useMore(list);
   const grid = useGrid(list, COLUMNS, { id: 'STUDENT_APPLICATION', title: 'Student Applications' });
 
   if (!loaded) return <div className="card muted">Loading…</div>;
 
   return (
-    <div className="ap">
-      <div className="hw-tiles">
-        <button type="button" className={`hw-tile ${status === '' ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => setStatus('')}>
-          <b>{allRows.length}</b><span>All applications</span>
-        </button>
-        {STATUS.map(([s, c]) => (
-          <button key={s} type="button" className={`hw-tile ${status === s ? 'on' : ''}`} style={{ '--c': c }} onClick={() => { setStatus(s); setCls(''); }}>
-            <b>{counts[s]}</b><span>{s === 'Pending' ? 'Waiting for admission' : s === 'Approved' ? 'Admitted' : 'Rejected'}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="hw-toolbar">
-        <div className="hw-chips">
-          <button type="button" className={`chip ${cls === '' ? 'on' : ''}`} onClick={() => setCls('')}>All classes <span className="chip-n">{inStatus.length}</span></button>
-          {classes.map(([c, n]) => (
-            <button key={c} type="button" className={`chip ${cls === c ? 'on' : ''}`} onClick={() => setCls(c)}>{c} <span className="chip-n">{n}</span></button>
+    <div className="hsa sf ap">
+      <section className="hsa-summary">
+        <div className="hsa-cards sf-four">
+          <button type="button" className={`hsa-card t-pri ${status === '' ? 'on' : ''}`} aria-pressed={status === ''} onClick={() => setStatus('')}><b>{allRows.length}</b><span>All applications</span></button>
+          {STATUS.map(([s, tone, label]) => (
+            <button key={s} type="button" className={`hsa-card ${tone} ${status === s ? 'on' : ''}`} aria-pressed={status === s} onClick={() => { setStatus(s); setCls(''); }}><b>{counts[s]}</b><span>{label}</span></button>
           ))}
         </div>
+      </section>
+
+      <div className="hsa-tools">
+        <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Class">
+          <option value="">All classes ({inStatus.length})</option>
+          {classes.map(([c, n]) => <option key={c} value={c}>{c} ({n})</option>)}
+        </select>
         <div className="spacer" />
         <div className="segmented" role="group" aria-label="View">
-          <button type="button" className={view === 'cards' ? 'on' : ''} onClick={() => setView('cards')}>Cards</button>
+          <button type="button" className={view === 'cards' ? 'on' : ''} onClick={() => setView('cards')}>List</button>
           <button type="button" className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>Table</button>
         </div>
       </div>
@@ -77,39 +82,32 @@ export function ApplicationBoard({ rows, allRows, loaded, rights, onEdit }) {
         <GridTable grid={grid} rowKey={(a) => a.applicationId} total={list.length} empty="No applications."
           actions={rights.canEdit ? (a) => a.applicationStatus === 'Pending' && <EditBtn onClick={() => onEdit(a)} /> : null} />
       ) : (
-        <div className="ap-grid">
-          {list.map((a) => {
-            const age = ageOn(a.dob);
-            return (
-              <article key={a.applicationId} className={`ap-card st-${String(a.applicationStatus).toLowerCase()}`}>
-                <div className="ap-head">
-                  <span className={`ap-av ${a.gender === 'Female' ? 'f' : ''}`}>{initials(a.studentName)}</span>
-                  <div className="ap-who">
-                    <b>{a.studentName}</b>
-                    <span className="muted small">{a.applicationNo}{a.applicationDate ? ` · applied ${fmtDate(a.applicationDate)}` : ''}</span>
+        <>
+          <section className="hsa-room sf-adm">
+            {shown.map((a) => {
+              const age = ageOn(a.dob);
+              const mobile = a.fatherMobileNo || a.motherMobileNo;
+              return (
+                <div key={a.applicationId} className={`hsa-row ${a.applicationStatus === 'Approved' ? 'is-present' : a.applicationStatus === 'Rejected' ? 'is-absent' : 'is-leave'}`}>
+                  <div className="sf-who">
+                    <span className={`ap-av ${a.gender === 'Female' ? 'f' : ''}`} aria-hidden="true">{initials(a.studentName)}</span>
+                    <div className="hsa-who"><b>{a.studentName}</b><span>{a.applicationNo}{a.applicationDate ? ` · applied ${fmtDate(a.applicationDate)}` : ''}</span></div>
                   </div>
-                  <TypeBadge name={a.applicationStatus} />
+                  <div className="sf-cell"><b>{a.className}</b><span>{a.yearName}</span></div>
+                  <div className="sf-cell"><span>{a.gender}{age != null ? `, ${age} years` : ''} · born {fmtDate(a.dob)}</span>{a.previousSchool && <span>From {a.previousSchool}</span>}{a.statusRemarks && <span className="ap-remark">{a.statusRemarks}</span>}</div>
+                  <div className="sf-cell"><span>{a.fatherName || a.motherName || '—'}</span>{mobile && <a href={`tel:${mobile}`}>{mobile}</a>}</div>
+                  <div className="sf-acts">
+                    {rights.canEdit && a.applicationStatus === 'Pending'
+                      ? <><EditBtn onClick={() => onEdit(a)} /><Link className="btn small primary" to="/app/student_admission">Admit</Link></>
+                      : <TypeBadge name={a.applicationStatus} />}
+                  </div>
                 </div>
-                <div className="ap-class"><span>Applying for</span><b>{a.className}</b><span className="muted small">{a.yearName}</span></div>
-                <dl className="ap-facts">
-                  <dt>Born</dt><dd>{fmtDate(a.dob)}{age != null ? ` · ${age} yrs` : ''} · {a.gender}</dd>
-                  {a.fatherName && <><dt>Father</dt><dd>{a.fatherName}</dd></>}
-                  {!a.fatherName && a.motherName && <><dt>Mother</dt><dd>{a.motherName}</dd></>}
-                  {(a.fatherMobileNo || a.motherMobileNo) && <><dt>Mobile</dt><dd><a href={`tel:${a.fatherMobileNo || a.motherMobileNo}`}>{a.fatherMobileNo || a.motherMobileNo}</a></dd></>}
-                  {a.previousSchool && <><dt>From</dt><dd title={a.previousSchool}>{a.previousSchool}</dd></>}
-                </dl>
-                {a.statusRemarks && <div className="ap-remark">{a.statusRemarks}</div>}
-                {rights.canEdit && a.applicationStatus === 'Pending' && (
-                  <div className="ap-actions">
-                    <EditBtn onClick={() => onEdit(a)} />
-                    <Link className="btn small primary" to="/app/student_admission">Admit →</Link>
-                  </div>
-                )}
-              </article>
-            );
-          })}
-          {list.length === 0 && <div className="card muted hw-empty">No {status ? status.toLowerCase() : ''} applications{cls ? ` for ${cls}` : ''}.</div>}
-        </div>
+              );
+            })}
+            {list.length === 0 && <p className="muted center sf-none">No {status ? status.toLowerCase() : ''} applications{cls ? ` for ${cls}` : ''}.</p>}
+          </section>
+          {more}
+        </>
       )}
     </div>
   );

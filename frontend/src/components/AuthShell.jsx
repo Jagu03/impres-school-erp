@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { useTheme } from '../theme.jsx';
 import LoginArt from './LoginArt.jsx';
 import { GbsShell } from './GbsFrame.jsx';
@@ -22,19 +21,10 @@ export const DESKTOP = typeof matchMedia === 'function' && matchMedia('(min-widt
 
 const hello = () => { const h = new Date().getHours(); return h < 12 ? '☀️ Good morning' : h < 17 ? '🌤️ Good afternoon' : '🌙 Good evening'; };
 
-/** Greeting and the Staff / Student switch at the top of both sign-in cards. */
-export function LoginTop({ student = false }) {
-  return (
-    <>
-      <nav className="login-who" aria-label="Sign in as">
-        <Link to="/login" className={student ? '' : 'on'} aria-current={student ? undefined : 'page'}><span aria-hidden="true">🧑‍🏫</span>Staff</Link>
-        <Link to="/student-login" className={student ? 'on' : ''} aria-current={student ? 'page' : undefined}><span aria-hidden="true">🎓</span>Student</Link>
-      </nav>
-      <div><span className="login-hello">{hello()}</span></div>
-    </>
-  );
+/** Greeting at the top of the sign-in cards. Staff and students have separate pages, both opened from the start page. */
+export function LoginTop() {
+  return <div><span className="login-hello">{hello()}</span></div>;
 }
-
 const svg = (d, size = 18) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );

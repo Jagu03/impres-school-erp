@@ -264,10 +264,10 @@ export function ServiceFeeStatus() {
       { key: 'st', label: 'Student', text: (r) => r.studentName, cell: (r) => <><b>{r.studentName}</b><div className="muted small">Adm {r.admissionNo ?? '—'}{r.rollNo ? ` · Roll ${r.rollNo}` : ''}</div></> },
       { key: 'g', label: svc === 'Hostel' ? 'Hostel' : 'Route', text: (r) => r.groupKey ?? '', filter: 'select' },
       { key: 'sv', label: svc === 'Hostel' ? 'Room / bed' : 'Stop', text: (r) => r.serviceNow ?? '', cell: (r) => <>{r.serviceNow ?? '—'}{!r.usingNow && <div className="muted small">Left {fmtDate(r.stayTo)}</div>}</> },
-      { key: 'd', label: 'Fees', text: (r) => String(r.demand), cell: (r) => rs(r.demand) },
-      { key: 'p', label: 'Paid', text: (r) => String(r.paid), cell: (r) => rs(r.paid) },
-      { key: 'b', label: 'Balance', text: (r) => String(r.balance), cell: (r) => (num(r.balance) > 0 ? <b className="fee-bad">{rs(r.balance)}</b> : '—') },
-      { key: 'dn', label: 'Due now', text: (r) => String(r.dueNow), cell: (r) => (num(r.dueNow) > 0 ? rs(r.dueNow) : '—') },
+      { key: 'd', label: 'Fees', money: true, sum: true, text: (r) => String(r.demand), cell: (r) => rs(r.demand) },
+      { key: 'p', label: 'Paid', money: true, sum: true, text: (r) => String(r.paid), cell: (r) => rs(r.paid) },
+      { key: 'b', label: 'Balance', money: true, sum: true, text: (r) => String(r.balance), cell: (r) => (num(r.balance) > 0 ? <b className="fee-bad">{rs(r.balance)}</b> : '—') },
+      { key: 'dn', label: 'Due now', money: true, sum: true, text: (r) => String(r.dueNow), cell: (r) => (num(r.dueNow) > 0 ? rs(r.dueNow) : '—') },
       { key: 'nd', label: 'Next due', text: (r) => (r.nextDue ? fmtDate(r.nextDue) : '') },
       { key: 'lp', label: 'Last paid', text: (r) => (r.lastPaidOn ? fmtDate(r.lastPaidOn) : '') },
       { key: 'ph', label: 'Parent mobile', text: (r) => r.parentMobile ?? '' },
@@ -280,17 +280,18 @@ export function ServiceFeeStatus() {
       { key: 'pp', label: 'Partially paid', text: (r) => String(r.partialCount) },
       { key: 'np', label: 'Not paid', text: (r) => String(r.notPaidCount), cell: (r) => (r.notPaidCount ? <span className="fee-bad">{r.notPaidCount}</span> : '0') },
       { key: 'nb', label: 'Not billed', text: (r) => String(r.notBilledCount) },
-      { key: 'd', label: 'Fees', text: (r) => String(r.demand), cell: (r) => rs(r.demand) },
-      { key: 'p', label: 'Collected', text: (r) => String(r.paid), cell: (r) => rs(r.paid) },
+      { key: 'd', label: 'Fees', money: true, sum: true, text: (r) => String(r.demand), cell: (r) => rs(r.demand) },
+      { key: 'p', label: 'Collected', money: true, sum: true, text: (r) => String(r.paid), cell: (r) => rs(r.paid) },
       { key: 'pct', label: 'Collected %', text: (r) => (num(r.demand) > 0 ? `${Math.round((num(r.paid) / num(r.demand)) * 100)}%` : '—') },
-      { key: 'b', label: 'Outstanding', text: (r) => String(r.balance), cell: (r) => <div className="fee-barcell"><div className="fee-bar small warn"><i style={{ width: `${(num(r.balance) / max) * 100}%` }} /></div><b>{rs(r.balance)}</b></div> },
-      { key: 'dn', label: 'Due now', text: (r) => String(r.dueNow), cell: (r) => (num(r.dueNow) > 0 ? <span className="fee-bad">{rs(r.dueNow)}</span> : '—') },
+      { key: 'b', label: 'Outstanding', money: true, sum: true, text: (r) => String(r.balance), cell: (r) => <div className="fee-barcell"><div className="fee-bar small warn"><i style={{ width: `${(num(r.balance) / max) * 100}%` }} /></div><b>{rs(r.balance)}</b></div> },
+      { key: 'dn', label: 'Due now', money: true, sum: true, text: (r) => String(r.dueNow), cell: (r) => (num(r.dueNow) > 0 ? <span className="fee-bad">{rs(r.dueNow)}</span> : '—') },
     ];
   }, [student, svc, view, max]);
-  const grid = useGrid(rows ?? [], columns, { search, id: `fee-svc-status-${svc}-${view}`, title: `${svc} fee status (${view === 'Student' ? 'student-wise' : `by ${view.toLowerCase()}`}) ${year?.yearName ?? ''} as on ${fmtDate(asOn)}`, pageSize: 50 });
+  const grid = useGrid(rows ?? [], columns, { search, id: `fee-svc-status-${svc}-${view}`, title: `${svc} fee status (${view === 'Student' ? 'student-wise' : `by ${view.toLowerCase()}`})`,
+    meta: [['Financial year', year?.yearName], ['As on', fmtDate(asOn)], ...(view === 'Student' && status ? [['Status', status]] : [])], pageSize: 50 });
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="emerald" title="Hostel & Transport Fee Status" text="Who has paid the hostel and bus fees, who has paid part, who has not paid, and who uses the service but was never billed. Student-wise, or totals by hostel, room type, route, stop, class and due month. Export to Excel or PDF from the table."
+    <div className="hostel-page rpt">
+      <HostelBanner tone="emerald" title="Hostel & Transport Fee Status" text="Who has paid the hostel and bus fees, who has not, and who was never billed."
         art={<span className="tc-pump" aria-hidden="true">📊</span>} />
       <div className="page-head tc-range">
         <YearSelect years={look?.years} value={yearId} onChange={setYearId} />

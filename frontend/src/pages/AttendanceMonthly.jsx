@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, errorText } from '../api.js';
-import { Flash } from '../components/alerts.jsx';
+import { Flash, warn } from '../components/alerts.jsx';
+import { attendanceTone } from '../components/reportKit.js';
+import { useSchoolProfile } from '../components/schoolProfile.jsx';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -26,6 +28,7 @@ export default function AttendanceMonthly({ csId, className }) {
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() + 1 });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const profile = useSchoolProfile();
 
   useEffect(() => {
     setData(null); setError('');
@@ -66,14 +69,19 @@ export default function AttendanceMonthly({ csId, className }) {
   const shift = (k) => setYm(({ y, m }) => { const t = new Date(y, m - 1 + k, 1); return { y: t.getFullYear(), m: t.getMonth() + 1 }; });
   const title = `${MONTHS[ym.m - 1]} ${ym.y}`;
 
-  function exportCsv() {
-    const head = ['Roll No', 'Admission No', 'Student', ...model.days.map((d) => d.n), 'Working Days', 'Present Days', 'Attendance %'];
-    const lines = [head, ...model.rows.map((r) => [r.rollNo ?? '', r.admissionNo, r.studentName, ...r.cells.map((c) => c.code), r.working, r.present, r.pct ?? ''])];
-    const csv = lines.map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv' }));
-    a.download = `Attendance-${(className ?? 'class').replace(/\W+/g, '-')}-${ym.y}-${pad(ym.m)}.csv`; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  async function exportFile(kind) {
+    try {
+      const ex = await import('../components/exporters.js');
+      const small = (label, extra) => ({ label: String(label), center: true, money: false, ...extra });
+      await (kind === 'pdf' ? ex.exportPdf : ex.exportExcel)({
+        title: 'Monthly Attendance Register', letterhead: profile ?? {}, landscape: true, compact: true, tone: attendanceTone,
+        meta: [['Class', className], ['Month', title], ['Working days', model.working], ['Holidays and Sundays', model.holidays + model.sundays], ['Class average', model.avg == null ? '' : `${model.avg}%`]],
+        columns: [small('Roll', { width: 24 }), { label: 'Admission no', width: 58 }, { label: 'Student', bold: true, width: 104 }, ...model.days.map((d) => small(d.n)), small('Working days', { width: 32 }), small('Present days', { width: 32 }), small('%', { width: 24 })],
+        rows: model.rows.map((r) => [r.rollNo, r.admissionNo, r.studentName, ...r.cells.map((c) => c.code), r.working, r.present, r.pct]).map((r) => r.map((v) => String(v ?? ''))),
+        legend: 'P = Present    AB = Absent    L = Leave    OD = On duty (counts as present)    H = Holiday    P/AB = half day.    % = present days / working days.',
+        fileName: `Attendance ${className ?? 'class'} ${ym.y}-${pad(ym.m)}`,
+      });
+    } catch (e) { warn(String(e?.message ?? e), 'Could not make the file'); }
   }
 
   return (
@@ -86,14 +94,15 @@ export default function AttendanceMonthly({ csId, className }) {
           <button type="button" className="btn small" onClick={() => shift(1)} aria-label="Next month">›</button>
         </div>
         <div className="spacer" />
-        <button type="button" className="btn" disabled={!model} onClick={exportCsv}>Export Excel (CSV)</button>
+        <button type="button" className="btn" disabled={!model} onClick={() => exportFile('excel')}>⬇ Excel</button>
+        <button type="button" className="btn" disabled={!model} onClick={() => exportFile('pdf')}>⬇ PDF</button>
         <button type="button" className="btn primary" disabled={!model} onClick={() => window.print()}>Print</button>
       </div>
       <Flash error={error} />
       {!model && !error && <div className="muted">Loading…</div>}
       {model && (
         <div className="am-print">
-          <div className="am-print-title"><b>Monthly Attendance Register</b> — {className} — {title}</div>
+          <div className="am-print-title"><strong>{profile?.schoolName}</strong><b>Monthly Attendance Register</b><span>{className} · {title}</span></div>
           <div className="hw-tiles">
             <div className="hw-tile static" style={{ '--c': '#0f172a' }}><b>{model.total}</b><span>{MONTHS[ym.m - 1]} — total days</span></div>
             <div className="hw-tile static" style={{ '--c': '#2457c5' }}><b>{model.working}</b><span>Working days (marked)</span></div>

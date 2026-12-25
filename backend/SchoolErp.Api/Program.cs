@@ -18,6 +18,8 @@ builder.Configuration.AddJsonFile("appsettings.Email.local.json", optional: true
 builder.Configuration.AddJsonFile("appsettings.Assistant.local.json", optional: true, reloadOnChange: true);
 // payment gateway keys for online fee payment (Razorpay), kept out of the shared settings: appsettings.Payments.local.json
 builder.Configuration.AddJsonFile("appsettings.Payments.local.json", optional: true, reloadOnChange: true);
+// where the Firebase key file is, for notices on phones: appsettings.Push.local.json
+builder.Configuration.AddJsonFile("appsettings.Push.local.json", optional: true, reloadOnChange: true);
 builder.Configuration.AddEnvironmentVariables();
 if (amcCli) return await AmcCli.RunAsync(args, config);
 // on the server itself: lost phone and no recovery code ("SchoolErp.Api.exe otp-reset SCH00001 admin")
@@ -61,6 +63,10 @@ builder.Services.AddScoped<SchoolProvisioningService>();
 builder.Services.AddScoped<RightsService>();
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<OtpService>();
+builder.Services.AddSingleton<PhoneSignIn>();             // phones that stay signed in
+builder.Services.AddSingleton<SignInLimits>();
+builder.Services.AddSingleton<PushSender>();
+builder.Services.AddHostedService<NoticeWorker>();        // notices to parents, every minute
 builder.Services.AddSingleton<EmailSender>();
 builder.Services.AddSingleton<PasswordResetService>();
 builder.Services.AddSingleton<SchoolErp.Api.Services.Assistant.AssistantService>();   // Ask AI
@@ -116,6 +122,15 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("auth", http => RateLimitPartition.GetFixedWindowLimiter(
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    // Signing in: many parents share one address (school Wi-Fi, mobile network), so the address gets room for them all.
+    // Guessing is stopped by the wrong tries per login, per roll number and per address (AccessAttempt, SignInLimits).
+    o.AddPolicy("signin", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
+    // a signed-in phone renewing its pass: nothing to guess here, the pass is signed
+    o.AddPolicy("renew", http => RateLimitPartition.GetFixedWindowLimiter(
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1) }));
 });
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
@@ -134,7 +149,8 @@ var app = builder.Build();
 
 // ---- Startup: run the central scripts, then every school's table/procedure scripts and screen catalog ----
 // A busy or just-started SQL Server can be slow to accept the first logins, so retry a few times before giving up.
-for (var attempt = 1; ; attempt++)
+// Tenancy:SyncAtStart = false skips this (a test copy of the API must not change the school databases).
+for (var attempt = 1; config.GetValue("Tenancy:SyncAtStart", true); attempt++)
 {
     try
     {

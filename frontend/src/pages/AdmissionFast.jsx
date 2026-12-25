@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { Flash, confirm, saved, warn } from '../components/alerts.jsx';
 import { DateInput } from '../components/inputs.jsx';
-import { HostelBanner } from '../components/HostelArt.jsx';
 import { GridTable, YesNoToggle, useGrid } from '../components/ui.jsx';
 import { useSchoolProfile } from '../components/schoolProfile.jsx';
 import { admissionSlipsPdf } from '../components/feeReceipt.js';
 import { fmtDate, isoDate } from '../format.js';
+import { useMore } from './ApplicationBoard.jsx';
 
 /*
  * Admission fast-track (phase 3A; backend Controllers/AdmissionFastTrackControllers.cs, database/School/35_AdmissionFastTrack.sql).
@@ -20,6 +20,10 @@ import { fmtDate, isoDate } from '../format.js';
 
 const rs = (v) => `₹${Number(v ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const byName = (a, b) => String(a.studentName).localeCompare(String(b.studentName));
+
+function Head({ title, text, children }) {
+  return <header className="hsa-head"><div><h2>{title}</h2><p>{text}</p></div>{children}</header>;
+}
 
 function useAdmissionSetup() {
   const [d, setD] = useState(null);
@@ -173,6 +177,7 @@ export function BulkAdmit({ rights }) {
     return apps.filter((a) => (!cls || a.className === cls) && (!t || `${a.studentName} ${a.applicationNo} ${a.fatherName ?? ''} ${a.fatherMobileNo ?? ''}`.toLowerCase().includes(t)))
       .sort((a, b) => a.classOrder - b.classOrder || byName(a, b));
   }, [apps, cls, q]);
+  const [shown, more] = useMore(list);
   const row = (id) => rows[id] ?? { on: false, type: 'Day Scholar', section: '', stopId: null };
   const setRow = (id, p) => setRows((r) => ({ ...r, [id]: { ...row(id), ...p } }));
   const ticked = apps.filter((a) => row(a.applicationId).on).map((a) => ({ ...a, section: row(a.applicationId).section }));
@@ -209,18 +214,17 @@ export function BulkAdmit({ rights }) {
 
   if (result) {
     return (
-      <div className="hostel-page af">
-        <HostelBanner tone="green" title="Bulk Admit" text="The batch is done. Print the admission slips now: the first login passwords are shown only once." art={<span className="tc-pump">🎓</span>} />
+      <div className="hsa sf af">
+        <Head title="Bulk Admit" text="Done. Print the admission slips now: the first login passwords are shown only once." />
         <Results rows={result} letterhead={letterhead} onMore={() => { setResult(null); load(); }} />
       </div>
     );
   }
   return (
-    <div className="hostel-page af">
-      <HostelBanner tone="blue" title="Bulk Admit" art={<span className="tc-pump">🎓</span>}
-        text="Tick the applications and admit them together. Sections are filled up to their strength, roll numbers follow the names, and each student gets a login and the class fees in the same click.">
-        <div className="hb-stats"><span><b>{apps.length}</b> waiting</span><span><b>{ticked.length}</b> ticked</span>{noSeat.length > 0 && <span><b>{noSeat.length}</b> without a seat</span>}</div>
-      </HostelBanner>
+    <div className="hsa sf af">
+      <Head title="Bulk Admit" text="Tick the students and press Admit. Sections, roll numbers, logins and class fees are done for you.">
+        <div className="sf-count"><b>{apps.length}</b> waiting, <b>{ticked.length}</b> ticked{noSeat.length > 0 && <>, <b className="fee-bad">{noSeat.length}</b> without a seat</>}</div>
+      </Head>
       <Flash error={error} />
       {f && <Settings setup={setup} f={f} put={put} />}
       {setup?.canEditSettings && f && <p className="muted small af-defaults">These choices can be kept for next time: <button type="button" className="link-btn" onClick={saveDefaults}>Save as default</button></p>}
@@ -240,13 +244,14 @@ export function BulkAdmit({ rights }) {
         </section>
       )}
 
-      <div className="hw-toolbar">
-        <div className="hw-chips">
-          <button type="button" className={`chip ${!cls ? 'on' : ''}`} onClick={() => setCls('')}>All classes <span className="chip-n">{apps.length}</span></button>
-          {classes.map(([c, v]) => <button key={c} type="button" className={`chip ${cls === c ? 'on' : ''}`} onClick={() => setCls(c)}>{c} <span className="chip-n">{v.n}</span></button>)}
-        </div>
+      <div className="hsa-tools">
+        <input className="search" placeholder="Name, application no, mobile…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find an application" />
+        <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Class">
+          <option value="">All classes ({apps.length})</option>
+          {classes.map(([c, v]) => <option key={c} value={c}>{c} ({v.n})</option>)}
+        </select>
         <div className="spacer" />
-        <input className="search" placeholder="Name, application no, mobile…" value={q} onChange={(e) => setQ(e.target.value)} />
+        {list.length > 0 && <button type="button" className="btn small" onClick={() => tickAll(!allOn)}>{allOn ? 'Untick' : 'Tick'} all {list.length}</button>}
       </div>
 
       {!pending ? <div className="card muted center">Loading…</div> : !apps.length ? (
@@ -257,7 +262,7 @@ export function BulkAdmit({ rights }) {
             <th style={{ width: 34 }}><input type="checkbox" checked={allOn} onChange={(e) => tickAll(e.target.checked)} aria-label="Tick all shown" /></th>
             <th>Student</th><th>Class</th><th>Born</th><th>Parent</th><th>Type</th><th>Section</th><th>School bus</th>
           </tr></thead>
-          <tbody>{list.map((a) => {
+          <tbody>{shown.map((a) => {
             const r = row(a.applicationId); const p = plan[a.applicationId];
             const opts = seats.filter((s) => s.classId === a.applyingClassId && s.acadYearId === a.acadYearId);
             return (
@@ -281,6 +286,7 @@ export function BulkAdmit({ rights }) {
           })}</tbody>
         </table></div>
       )}
+      {more}
       {ticked.length > 0 && (
         <div className="af-bar">
           <span><b>{ticked.length}</b> ticked{noSeat.length ? <span className="fee-bad"> · {noSeat.length} without a seat</span> : ''}</span>
@@ -360,8 +366,8 @@ export function QuickAdmission({ rights }) {
 
   if (done) {
     return (
-      <div className="hostel-page af">
-        <HostelBanner tone="green" title="Quick Admission" text="Admitted. Print the slip for the parent, then take the fees at the counter." art={<span className="tc-pump">🚪</span>} />
+      <div className="hsa sf af">
+        <Head title="Quick Admission" text="Admitted. Print the slip for the parent, then take the fees at the counter." />
         <section className="card fee-done">
           <div className="fee-done-tick" aria-hidden="true">✓</div>
           <h2>{done.studentName}</h2>
@@ -379,9 +385,8 @@ export function QuickAdmission({ rights }) {
   }
   const free = (s) => s.maxStrength == null || Number(s.strength) < s.maxStrength;
   return (
-    <div className="hostel-page af">
-      <HostelBanner tone="teal" title="Quick Admission" art={<span className="tc-pump">🚪</span>}
-        text="For a family at the desk: the application and the admission in one form. A brother or sister already here fills the parents' details for you." />
+    <div className="hsa sf af">
+      <Head title="Quick Admission" text="For a family at the desk: fill one form and the student is admitted." />
       <form className="card af-quick" onSubmit={submit} noValidate>
         <div className="af-sib">
           <label>Brother or sister already in the school?<input className="search" value={sib} onChange={(e) => setSib(e.target.value)} placeholder="Admission no, name or father's name" /></label>
@@ -466,7 +471,7 @@ export function AdmissionChecklist({ rights }) {
   const columns = useMemo(() => [
     { key: 'pick', label: '', text: () => '', cell: (r) => <input type="checkbox" checked={sel.has(r.studentId)} onChange={(e) => setSel((s) => { const n = new Set(s); if (e.target.checked) n.add(r.studentId); else n.delete(r.studentId); return n; })} aria-label={`Choose ${r.studentName}`} /> },
     { key: 'st', label: 'Student', text: (r) => r.studentName, cell: (r) => <><b>{r.studentName}</b><div className="muted small">{r.admissionNo} · {fmtDate(r.admissionDate)}{r.studentType === 'Hosteller' ? ' · Hosteller' : ''}</div></> },
-    { key: 'cls', label: 'Class', text: (r) => r.classSectionName ?? '', filter: 'select', cell: (r) => <>{r.classSectionName}{r.rollNo ? <div className="muted small">Roll {r.rollNo}</div> : null}</> },
+    { key: 'cls', label: 'Class', text: (r) => r.classSectionName ?? '', filter: 'select', cell: (r) => <div className="sf-nowrap">{r.classSectionName}{r.rollNo ? <div className="muted small">Roll {r.rollNo}</div> : null}</div> },
     { key: 'docs', label: 'Documents', text: (r) => (need.docs(r) ? `Missing: ${r.docsMissing}` : 'Done'), cell: (r) => tick(!need.docs(r), r.docsMissing ? `Missing ${r.docsMissing}` : 'Upload', '/app/student_document') },
     { key: 'photo', label: 'Photo', text: (r) => (r.hasPhoto ? 'Yes' : 'No'), cell: (r) => tick(r.hasPhoto, 'Add photo', '/app/student_record') },
     { key: 'prev', label: 'Previous school', text: (r) => (r.previousSchool ? (r.hasPreviousRecord ? 'Done' : 'To enter') : '—'), cell: (r) => (r.previousSchool ? tick(r.hasPreviousRecord, 'Enter record', '/app/previous_school') : <span className="muted">—</span>) },
@@ -482,29 +487,30 @@ export function AdmissionChecklist({ rights }) {
   async function markCards() {
     try { const { data } = await api.post('/admission-fast/printed', { studentIds: chosen, what: 'IdCard' }); saved(data.message); load(); } catch (e) { warn(errorText(e)); }
   }
-  const T = ([k, label, c]) => (
-    <button key={k} type="button" className={`hw-tile ${only === k ? 'on' : ''}`} style={{ '--c': c }} onClick={() => setOnly(only === k ? '' : k)} aria-pressed={only === k}>
+  const T = ([k, label, tone]) => (
+    <button key={k} type="button" className={`hsa-card ${tone} ${only === k ? 'on' : ''}`} onClick={() => setOnly(only === k ? '' : k)} aria-pressed={only === k}>
       <b>{k === 'incomplete' ? all.filter(incomplete).length : count(k)}</b><span>{label}</span>
     </button>
   );
   return (
-    <div className="hostel-page af">
-      <HostelBanner tone="violet" title="Admission Checklist" art={<span className="tc-pump">✅</span>}
-        text="Every newly admitted student with what is still missing. Click a red item to open the screen that does it; print slips for the chosen students.">
-        <div className="hb-stats"><span><b>{all.length}</b> admitted</span><span><b>{all.filter(incomplete).length}</b> still incomplete</span></div>
-      </HostelBanner>
+    <div className="hsa sf af">
+      <Head title="Admission Checklist" text="What each new student still needs. Tap a red item to open the screen that does it.">
+        <div className="sf-count"><b>{all.length}</b> admitted, <b>{all.filter(incomplete).length}</b> still incomplete</div>
+      </Head>
       <Flash error={error} />
-      <div className="hostel-filters card">
-        <label className="hostel-filter">Batch<select value={batch} onChange={(e) => setBatch(e.target.value)}>
-          <option value="">— By admission date —</option>
-          {batches.map((b) => <option key={b.batchNo} value={b.batchNo}>{b.batchNo} ({b.students})</option>)}
-        </select></label>
-        {!batch && <><label className="hostel-filter">From<DateInput value={from} onChange={(e) => setFrom(e.target.value)} /></label><label className="hostel-filter">To<DateInput value={to} onChange={(e) => setTo(e.target.value)} /></label></>}
-      </div>
-      <div className="hw-tiles">
-        {[['incomplete', 'Still incomplete', '#b91c1c'], ['docs', 'Documents missing', '#b7791f'], ['photo', 'No photo', '#7b4fc4'], ['prev', 'Previous school record', '#2457c5'],
-          ['bed', 'Hostellers without a bed', '#0d9488'], ['bus', 'Bus not assigned', '#ea580c'], ['fee', 'No fee paid yet', '#be185d'], ['slip', 'Slip not printed', '#475569']].map(T)}
-      </div>
+      <section className="hsa-summary">
+        <div className="sf-pick">
+          <label>Batch<select value={batch} onChange={(e) => setBatch(e.target.value)}>
+            <option value="">— By admission date —</option>
+            {batches.map((b) => <option key={b.batchNo} value={b.batchNo}>{b.batchNo} ({b.students})</option>)}
+          </select></label>
+          {!batch && <><label>From<DateInput value={from} onChange={(e) => setFrom(e.target.value)} /></label><label>To<DateInput value={to} onChange={(e) => setTo(e.target.value)} /></label></>}
+        </div>
+        <div className="hsa-cards sf-four sf-todo">
+          {[['incomplete', 'Still incomplete', 't-pri'], ['docs', 'Documents missing', 't-warn'], ['photo', 'No photo', 't-info'], ['prev', 'Previous school record', 't-info'],
+            ['bed', 'Hostel bed to give', 't-warn'], ['bus', 'Bus to assign', 't-warn'], ['fee', 'No fee paid yet', 't-bad'], ['slip', 'Slip not printed', 't-none']].map(T)}
+        </div>
+      </section>
       {chosen.length > 0 && (
         <div className="af-bar"><span><b>{chosen.length}</b> chosen</span><div className="spacer" />
           <button type="button" className="btn" onClick={() => printSlips(chosen, letterhead).then(load)}>🖨️ Print admission slips</button>

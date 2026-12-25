@@ -9,7 +9,7 @@ using SchoolErp.Api.Services.Assistant;
 
 namespace SchoolErp.Api.Controllers;
 
-public record AssistantAskRequest(string? Question, List<AssistantTurn>? History);
+public record AssistantAskRequest(string? Question, List<AssistantTurn>? History, bool? Voice = null);
 
 /// <summary>
 /// Ask AI (screen ASK_AI): questions about the school's data in plain words, answered by Claude from read-only lookups
@@ -70,7 +70,7 @@ public class AssistantController(SchoolDb db, RightsService rights, AssistantSer
         string? error = null;
         try
         {
-            result = await ai.AskAsync(question, req.History ?? [], tools, User, timeout.Token);
+            result = await ai.AskAsync(question, req.History ?? [], tools, User, timeout.Token, req.Voice == true);
         }
         catch (Exception ex)
         {

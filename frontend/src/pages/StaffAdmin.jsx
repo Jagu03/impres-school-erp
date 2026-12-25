@@ -301,7 +301,7 @@ export function MarkScheme({ rights }) {
     <div className="spw ms2">
       <section className="ms2-hero">
         <div className="ms2-hero-text">
-          <h2>⚖️ Internal / External Marks</h2>
+          <h2>Internal / External Marks</h2>
           <p>Split each subject's marks into an <b className="ms2-int">internal</b> part (practicals, projects, assessments) and an <b className="ms2-ext">external</b> part (the written exam), e.g. Physics 30 + 70, Tamil 10 + 90. Test papers whose max marks equal the total use this split.</p>
         </div>
         <div className="ms2-legend"><span><i className="ms2-int-bg" /> Internal</span><span><i className="ms2-ext-bg" /> External</span></div>

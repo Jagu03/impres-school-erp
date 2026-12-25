@@ -14,6 +14,8 @@ public static class ErpClaims
     public const string StaffId = "staff_id";
     public const string StudentId = "student_id";
     public const string LoginId = "login_id";
+    public const string DeviceId = "device_id";      // only on a phone that stays signed in
+    public const string DeviceGen = "device_gen";
 }
 
 public static class RoleNames
@@ -32,9 +34,10 @@ public class TokenService(IConfiguration config)
     public static SymmetricSecurityKey SigningKey(IConfiguration config)
         => new(Encoding.UTF8.GetBytes(config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key missing")));
 
-    public (string Token, DateTime ExpiresUtc) Create(SchoolInfo school, LoginUser user, long loginId)
+    public (string Token, DateTime ExpiresUtc) Create(SchoolInfo school, LoginUser user, long loginId, (long Id, int Gen)? device = null)
     {
-        var expires = DateTime.UtcNow.AddMinutes(config.GetValue("Jwt:ExpiryMinutes", 480));
+        // a phone that stays signed in gets a short pass and renews it (Services/PhoneSignIn.cs)
+        var expires = DateTime.UtcNow.AddMinutes(device is null ? config.GetValue("Jwt:ExpiryMinutes", 480) : config.GetValue("Jwt:PhoneMinutes", 60));
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.UserId.ToString()),
@@ -47,6 +50,7 @@ public class TokenService(IConfiguration config)
             new(ErpClaims.SchoolName, school.SchoolName),
             new(ErpClaims.LoginId, loginId.ToString()),
         };
+        if (device is { } d) { claims.Add(new(ErpClaims.DeviceId, d.Id.ToString())); claims.Add(new(ErpClaims.DeviceGen, d.Gen.ToString())); }
         if (user.StaffId is int staffId) claims.Add(new(ErpClaims.StaffId, staffId.ToString()));
         if (user.StudentId is int studentId) claims.Add(new(ErpClaims.StudentId, studentId.ToString()));
 
@@ -65,6 +69,7 @@ public static class ClaimsPrincipalExtensions
     public static short UserId(this ClaimsPrincipal u) => short.Parse(u.FindFirstValue(ClaimTypes.NameIdentifier)!);
     public static byte RoleId(this ClaimsPrincipal u) => byte.Parse(u.FindFirstValue(ErpClaims.RoleId)!);
     public static long LoginId(this ClaimsPrincipal u) => long.TryParse(u.FindFirstValue(ErpClaims.LoginId), out var v) ? v : 0;
+    public static long? DeviceId(this ClaimsPrincipal u) => long.TryParse(u.FindFirstValue(ErpClaims.DeviceId), out var v) ? v : null;
     public static int? StaffId(this ClaimsPrincipal u) => int.TryParse(u.FindFirstValue(ErpClaims.StaffId), out var v) ? v : null;
     public static int? StudentId(this ClaimsPrincipal u) => int.TryParse(u.FindFirstValue(ErpClaims.StudentId), out var v) ? v : null;
     public static string? SchoolCode(this ClaimsPrincipal u) => u.FindFirstValue(ErpClaims.SchoolCode);

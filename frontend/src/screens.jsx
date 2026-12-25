@@ -72,6 +72,7 @@ import { ClassTeachers, MarkScheme, StaffPasswords, StaffRoles } from './pages/S
 import { ClassSectionBoard } from './components/ClassBoards.jsx';
 import Certificates from './pages/Certificates.jsx';
 import StudentLeave from './pages/StudentLeave.jsx';
+import { LeaveTypeBoard } from './pages/LeaveTypeBoard.jsx';
 
 const GENDERS = ['Male', 'Female', 'Other'];
 
@@ -562,6 +563,7 @@ export const masterConfigs = {
   CIRCULAR: {
     title: 'Circular Management', singular: 'Circular', key: 'circularId', deleteName: (r) => `${r.circularNo ?? ''} ${r.subject}`.trim(),
     note: 'The circular number is generated. A class can be chosen only for Students / Parents circulars. Attach PDF, pictures, Word or Excel files (up to 10 MB each).',
+    reader: { title: 'Circulars', note: 'Notices from the school.' },
     ...noticeFilesFor('circular', 'circularId'),
     defaults: { isActive: true, isPublished: false, audience: 'All' },
     fields: [
@@ -682,8 +684,8 @@ export const masterConfigs = {
       { name: 'isActive', label: 'Active', type: 'checkbox' },
     ],
   },  LEAVE_TYPE: {
-    title: 'Leave Types', singular: 'Leave Type', key: 'leaveTypeId',
-    note: 'Leave each staff member can take in an academic year. Days per year 0 = no limit (e.g. Loss of Pay). Unpaid leave is deducted from salary.',
+    title: 'Leave Types', singular: 'Leave Type', key: 'leaveTypeId', renderList: LeaveTypeBoard,
+    note: 'The kinds of leave staff can take, and how many days in a year. Enter 0 days for no limit.',
     defaults: { isActive: true, isPaid: true, displayOrder: 1, daysPerYear: 12 },
     fields: [
       { name: 'leaveTypeName', label: 'Leave type', required: true, maxLength: 50, unique: true },

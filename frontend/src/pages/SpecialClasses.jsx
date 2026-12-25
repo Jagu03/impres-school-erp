@@ -74,8 +74,17 @@ function ClassDrawer({ row, lookups, periods, onClose, onDone }) {
   );
 }
 
+const SCHOOL_NOTICES = [['dayAbsentOn', 'Absent from school (10 minutes after the attendance is saved)'], ['busOn', 'School bus: on, off, not picked up'], ['homeworkOn', 'Homework (one summary a day, 5 PM)'],
+  ['circularOn', 'New circulars and announcements'], ['leaveReplyOn', 'Leave approved or not approved'], ['feesOn', 'Fees due in 3 days, or overdue']];
+
 function NoticeSettings({ canEdit }) {
   const [s, setS] = useState(null);
+  const [school, setSchool] = useState(null);
+  useEffect(() => { api.get('/special-classes/school-notice-settings').then((r) => setSchool(r.data)).catch(() => {}); }, []);
+  async function saveSchool(p) {
+    const old = school; const n = { ...school, ...p }; setSchool(n);
+    try { const { data } = await api.put('/special-classes/school-notice-settings', Object.fromEntries(SCHOOL_NOTICES.map(([k]) => [k, !!n[k]]))); saved(data.message); } catch (e) { setSchool(old); warn(errorText(e), 'Could not save'); }
+  }
   useEffect(() => { api.get('/special-classes/notice-settings').then((r) => setS(r.data)).catch(() => {}); }, []);
   async function save(p) {
     const n = { ...s, ...p }; setS(n);
@@ -87,6 +96,7 @@ function NoticeSettings({ canEdit }) {
       <b>👪 Notices to parents</b>
       <label className="ab-check"><input type="checkbox" checked={!!s.classOn} disabled={!canEdit} onChange={(e) => save({ classOn: e.target.checked })} /> Special classes (scheduled, changed, cancelled)</label>
       <label className="ab-check"><input type="checkbox" checked={!!s.changeOn} disabled={!canEdit} onChange={(e) => save({ changeOn: e.target.checked })} /> Urgent timetable changes (Alternative Timetable)</label>
+      {school && SCHOOL_NOTICES.map(([k, l]) => <label key={k} className="ab-check"><input type="checkbox" checked={!!school[k]} disabled={!canEdit} onChange={(e) => saveSchool({ [k]: e.target.checked })} /> {l}</label>)}
       <span className="muted small">Shown in the student login (My Alerts and the 🔔 bell).</span>
     </div>
   );

@@ -18,7 +18,12 @@ export const ALERT_TYPES = [
   ['In', '🏠', '#16a34a', 'Came back in'], ['Late', '⏰', '#d97706', 'Not back on time'],
   ['Class', '⭐', '#7c3aed', 'Special class'], ['Change', '🔁', '#0891b2', 'Timetable change'], ['Cancel', '✖️', '#64748b', 'Class cancelled'],
 ];
-const TYPE = Object.fromEntries(ALERT_TYPES.map(([k, i, c, l]) => [k, { icon: i, color: c, label: l }]));
+// the school's own notices and leave replies: in My Alerts only, not in the hostel office's list
+const SCHOOL_TYPES = [
+  ['DayAbsent', '🏫', '#dc2626', 'School attendance'], ['Bus', '🚌', '#d97706', 'School bus'], ['Homework', '📚', '#2563eb', 'Homework'], ['Circular', '📢', '#7c3aed', 'Circulars'],
+  ['LeaveReply', '📝', '#16a34a', 'Leave reply'], ['Fees', '💳', '#0891b2', 'Fees'], ['Leave', '🛏️', '#16a34a', 'Hostel leave'],
+];
+const TYPE = Object.fromEntries([...ALERT_TYPES, ...SCHOOL_TYPES].map(([k, i, c, l]) => [k, { icon: i, color: c, label: l }]));
 const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return isoDate(d); };
 
 function AlertRow({ a, onRead, student }) {
@@ -54,9 +59,10 @@ export function MyAlerts() {
   if (rows && !Array.isArray(rows)) return <div className="hostel-page"><div className="card mt-empty">🔔 <b>My Alerts is for parents and students.</b><p className="muted">Staff see the notices in Hostel Management › Parent Alerts.</p></div></div>;
   const list = (rows ?? []).filter((a) => !only || (only === 'new' ? !a.isRead : a.alertType === only));
   const unread = (rows ?? []).filter((a) => !a.isRead).length;
+  const kinds = [...SCHOOL_TYPES, ...ALERT_TYPES].filter(([k]) => rows?.some?.((a) => a.alertType === k));   // only what this child has
   return (
     <div className="hostel-page">
-      <HostelBanner tone="amber" title="My Alerts" text="Notices from the school about your child: special classes and timetable changes, and from the hostel (absent at the roll call, went out, came back, not back on time). Tap a notice to mark it as seen."
+      <HostelBanner tone="amber" title="My Alerts" text="Notices from the school about your child. Tap a notice to mark it as seen."
         art={<span className="tc-pump" aria-hidden="true">🔔</span>}>
         <div className="hb-stats"><span><b>{unread}</b> new</span><span><b>{(rows ?? []).length}</b> in 60 days</span></div>
         {unread > 0 && <button type="button" className="btn" onClick={readAll}>✓ Mark all as seen</button>}
@@ -64,13 +70,13 @@ export function MyAlerts() {
       <div className="bed-legend">
         <button type="button" className={`chip ${!only ? 'on' : ''}`} onClick={() => setOnly('')}>All</button>
         <button type="button" className={`chip ${only === 'new' ? 'on' : ''}`} onClick={() => setOnly('new')}>New <span className="chip-n">{unread}</span></button>
-        {ALERT_TYPES.map(([k, i, , l]) => <button key={k} type="button" className={`chip ${only === k ? 'on' : ''}`} onClick={() => setOnly(k)}>{i} {l}</button>)}
+        {kinds.map(([k, i, , l]) => <button key={k} type="button" className={`chip ${only === k ? 'on' : ''}`} onClick={() => setOnly(k)}>{i} {l}</button>)}
       </div>
       <Flash error={error} />
       {!rows ? <div className="card muted center">Loading…</div> : (
         <div className="pa-list">
           {list.map((a) => <AlertRow key={a.alertId} a={a} onRead={read} />)}
-          {!list.length && <div className="card muted center">{rows.length ? 'No notices here.' : '✅ No notices from the hostel in the last 60 days.'}</div>}
+          {!list.length && <div className="card muted center">{rows.length ? 'No notices here.' : '✅ No notices in the last 60 days.'}</div>}
         </div>
       )}
     </div>
@@ -89,7 +95,7 @@ export function AlertBell({ onOpen }) {
     return () => { live = false; clearInterval(t); window.removeEventListener('erp-alerts-changed', get); };
   }, []);
   return (
-    <button type="button" className="icon-btn pa-bell" title={n ? `${n} new notice${n === 1 ? '' : 's'} from the hostel` : 'Hostel notices'} aria-label={`Hostel notices${n ? `, ${n} new` : ''}`} onClick={onOpen}>
+    <button type="button" className="icon-btn pa-bell" title={n ? `${n} new notice${n === 1 ? '' : 's'} from the school` : 'School notices'} aria-label={`School notices${n ? `, ${n} new` : ''}`} onClick={onOpen}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" /></svg>
       {n > 0 && <span className="pa-badge">{n > 9 ? '9+' : n}</span>}
     </button>

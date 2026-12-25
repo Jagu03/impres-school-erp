@@ -42,7 +42,7 @@ export default function UsageReport() {
 
   const users = useMemo(() => (data?.users ?? []).filter((u) => !role || u.roleName === role), [data, role]);
   const roles = useMemo(() => [...new Set((data?.users ?? []).map((u) => u.roleName))], [data]);
-  const grid = useGrid(users, COLUMNS, { id: 'USAGE_REPORT', title: 'Application Usage Time' });
+  const grid = useGrid(users, COLUMNS, { id: 'USAGE_REPORT', title: 'Application Usage Time', meta: [['Period', `${fmtDate(from)} to ${fmtDate(to)}`], ['Role', role || 'All roles']] });
   const total = users.reduce((a, u) => a + u.seconds, 0);
   const allTotal = (data?.users ?? []).reduce((a, u) => a + u.seconds, 0);
   const maxUser = Math.max(1, ...users.map((u) => u.seconds));
@@ -54,17 +54,16 @@ export default function UsageReport() {
   const preset = PRESETS.find(([, n]) => from === daysAgo(n) && to === isoDate())?.[0];
 
   return (
-    <div className="ur">
+    <div className="ur rpt">
+      <div className="page-head"><h2>Application Usage Time</h2></div>
+      <p className="muted small">Only active time is counted: the app is open and used in the last 5 minutes. Idle or hidden tabs are left out.</p>
       <div className="page-head">
-        <h2>Application Usage Time</h2>
-        <div className="spacer" />
         <div className="hw-chips">
           {PRESETS.map(([label, n]) => <button key={label} type="button" className={`chip ${preset === label ? 'on' : ''}`} onClick={() => { setFrom(daysAgo(n)); setTo(isoDate()); }}>{label}</button>)}
         </div>
-        <label className="inline">From <DateInput value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-        <label className="inline">To <DateInput value={to} max={isoDate()} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+        <label className="hostel-filter">From <DateInput value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+        <label className="hostel-filter">To <DateInput value={to} max={isoDate()} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
       </div>
-      <p className="muted small">Active time only: a user is counted while the app is open in a visible tab and they used the mouse, keyboard or screen in the last 5 minutes. Idle or hidden tabs are not counted.</p>
       <Flash error={error} />
 
       {data && (

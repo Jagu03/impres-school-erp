@@ -8,6 +8,8 @@ import { TypeBadge, dayColour } from '../components/ui.jsx';
 import { Avatar, BLUE, Card, STATUS, fmtDate, pct } from '../components/dash.jsx';
 import { fmtTime } from '../format.js';
 import { NoticeFileChips } from '../components/NoticeFiles.jsx';
+import { usePhone } from '../components/MobileNav.jsx';
+import { FeeDue, StudentShortcuts, holidayToday } from './MobileHome.jsx';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SESSION = { P: ['Present', STATUS.present], A: ['Absent', STATUS.absent], L: ['Leave', STATUS.leave], O: ['On duty', '#7e22ce'] };
@@ -29,7 +31,10 @@ export default function StudentDashboard() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState(() => { try { return sessionStorage.getItem('erp.studentTab') || 'home'; } catch { return 'home'; } });
   const [day, setDay] = useState(null);
+  const phone = usePhone();
 
+  // Home in the phone's bottom menu
+  useEffect(() => { const on = () => setTab('home'); window.addEventListener('phone-home', on); return () => window.removeEventListener('phone-home', on); }, []);
   useEffect(() => { api.get('/dashboard/student').then((r) => { setD(r.data); setDay(Math.min(r.data.dayOfWeek ?? 1, 6)); }).catch((e) => setError(errorText(e))); }, []);
   const go = (t) => { setTab(t); try { sessionStorage.setItem('erp.studentTab', t); } catch { /* ignore */ } window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
@@ -67,8 +72,11 @@ export default function StudentDashboard() {
   const ring = Math.min(100, c.percent);
   const ringColour = c.percent >= 90 ? STATUS.present : c.percent >= 75 ? '#a16207' : STATUS.absent;
 
+  const holiday = phone ? holidayToday(d) : null;
+
   const home = (
     <>
+      {phone && <FeeDue />}
       <div className="stu-stats">
         <button type="button" className="stu-stat" onClick={() => go('attendance')}>
           <span className="stu-ring" style={{ '--p': ring, '--c': ringColour }}><b>{c.days ? `${c.percent}%` : '—'}</b></span>
@@ -92,7 +100,10 @@ export default function StudentDashboard() {
         </button>
       </div>
 
-      <Card title="Today's classes" subtitle={d.dayOfWeek > 6 ? 'Sunday — no classes' : `${todayClasses.length} periods`}
+      {phone && <StudentShortcuts go={go} />}
+
+      {holiday && <Card title="Holiday today"><b>{holiday.eventTitle}</b></Card>}
+      {!holiday && <Card title="Today's classes" subtitle={d.dayOfWeek > 6 ? 'Sunday — no classes' : `${todayClasses.length} periods`}
         action={<button type="button" className="btn small" onClick={() => go('timetable')}>Week</button>}>
         {todayClasses.length === 0 && <div className="tw:text-sm tw:text-slate-500">No classes today.</div>}
         <div className="stu-today">
@@ -108,7 +119,7 @@ export default function StudentDashboard() {
             );
           })}
         </div>
-      </Card>
+      </Card>}
 
       {c.pendingHw.length > 0 && (
         <Card title="Homework to do" action={<button type="button" className="btn small" onClick={() => go('work')}>All</button>}>
@@ -291,14 +302,15 @@ export default function StudentDashboard() {
         {nextClass && <div className="stu-next"><small>{mins(nextClass.period.startTime) <= now ? 'Now' : 'Next'}</small><b>{nextClass.title}</b><span>{hhmm(nextClass.period.startTime)}</span></div>}
       </div>
 
-      <nav className="stu-tabs" aria-label="Student sections">
+      {/* the phone home has big buttons for these sections, so the tabs show there only inside a section */}
+      {(!phone || tab !== 'home') && <nav className="stu-tabs" aria-label="Student sections">
         {TABS.map(([k, label, icon]) => (
           <button key={k} type="button" className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg>
             <span>{label}</span>
           </button>
         ))}
-      </nav>
+      </nav>}
 
       <div className="stu-body">
         {{ home, attendance, timetable, work, results }[tab] ?? home}

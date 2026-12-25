@@ -4,7 +4,7 @@
  * Helvetica has no ₹ sign, so the PDF writes "Rs.".
  */
 import { fmtDate, fmtDateTime } from '../format.js';
-import { toPdfImage } from './examReports.js';
+import { BRAND as BLUE, GREY, INK, BAD as RED, pdfFooter, pdfHeading, pdfTable } from './reportKit.js';
 
 const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen',
   'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
@@ -30,59 +30,30 @@ export function rupeesInWords(amount) {
 
 export const inr = (v, d = 2) => Number(v ?? 0).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: 2 });
 
-const BLUE = [29, 78, 216]; const INK = [17, 24, 39]; const GREY = [100, 116, 139]; const RED = [185, 28, 28];
-const imgType = (d) => (/^data:image\/png/i.test(d) ? 'PNG' : 'JPEG');
-const imgSize = (d) => new Promise((res) => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res([1, 1]); i.src = d; });
 
 /** Builds the receipt and opens it in a new tab for printing (open) or downloads it. */
 export async function feeReceiptPdf({ receipt: r, lines, payments, letterhead, mode = 'open' }) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a5' });
   const W = pdf.internal.pageSize.getWidth(); const H = pdf.internal.pageSize.getHeight(); const M = 26;
-  let y = 24;
-  const logo = await toPdfImage(letterhead?.logoData);
-  if (logo) { const [w, h] = await imgSize(logo); const s = 40 / Math.max(w, h); pdf.addImage(logo, imgType(logo), M, y, w * s, h * s); }
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13); pdf.setTextColor(...BLUE);
-  pdf.text(String(letterhead?.schoolName ?? '').toUpperCase(), W / 2, y + 12, { align: 'center', maxWidth: W - 2 * M - 90 });
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(...GREY);
-  [letterhead?.address, [letterhead?.phone, letterhead?.email].filter(Boolean).join('  |  ')].filter(Boolean)
-    .forEach((s, i) => pdf.text(String(s).replace(/\s+/g, ' ').slice(0, 110), W / 2, y + 24 + i * 9, { align: 'center' }));
-  y += 48;
-  pdf.setDrawColor(...BLUE); pdf.setLineWidth(1.1); pdf.line(M, y, W - M, y);
-  y += 7;
-  pdf.setFillColor(...BLUE); pdf.roundedRect(W / 2 - 70, y, 140, 18, 3, 3, 'F');
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10.5); pdf.setTextColor(255, 255, 255);
-  pdf.text('FEE RECEIPT', W / 2, y + 12.5, { align: 'center' });
-  y += 30;
-
   const meta = [
     ['Receipt No', r.receiptNo], ['Date', fmtDateTime(r.receiptDate)],
     ['Student', r.studentName], ['Class', r.classSectionName ?? '—'],
     ['Admission No', r.admissionNo ?? '—'], ['Roll No', r.rollNo ?? '—'],
     ['Father', r.fatherName ?? '—'], ['Financial year', r.yearName],
   ];
-  pdf.setFontSize(8.5);
-  for (let i = 0; i < meta.length; i += 2) {
-    [meta[i], meta[i + 1]].forEach((m, j) => {
-      const x = j ? W / 2 + 6 : M;
-      pdf.setFont('helvetica', 'normal'); pdf.setTextColor(...GREY); pdf.text(`${m[0]}:`, x, y);
-      pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...INK); pdf.text(String(m[1] ?? '—').slice(0, 34), x + pdf.getTextWidth(`${m[0]}:  `), y);
-    });
-    y += 12;
-  }
+  let y = await pdfHeading(pdf, { letterhead, title: 'Fee Receipt', meta, M, y: 22 });
 
-  autoTable(pdf, {
-    startY: y + 2, margin: { left: M, right: M }, theme: 'grid',
+  autoTable(pdf, pdfTable({
+    startY: y + 2, margin: { left: M, right: M },
     head: [['#', 'Fee', 'Due date', 'Amount (Rs.)']],
     body: lines.map((l, i) => [i + 1, `${l.headName} - ${l.subHeadName}`, fmtDate(l.dueDate), inr(l.amount)]),
     foot: [['', 'Total', '', inr(r.totalAmount)]],
-    styles: { fontSize: 8.5, cellPadding: 3.5, textColor: INK, lineColor: [203, 213, 225], lineWidth: 0.4 },
-    headStyles: { fillColor: BLUE, textColor: 255, fontStyle: 'bold' },
-    footStyles: { fillColor: [239, 246, 255], textColor: INK, fontStyle: 'bold' },
+    styles: { fontSize: 8.5, cellPadding: 3.5 },
     columnStyles: { 0: { cellWidth: 20, halign: 'center' }, 2: { cellWidth: 62, halign: 'center' }, 3: { cellWidth: 78, halign: 'right' } },
     didParseCell: (d) => { if (d.section !== 'body' && d.column.index === 3) d.cell.styles.halign = 'right'; },
-  });
-  y = pdf.lastAutoTable.finalY + 12;
+  }));
+  y = pdf.lastAutoTable.finalY + 18;
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(...INK);
   const words = pdf.splitTextToSize(rupeesInWords(r.totalAmount), W - 2 * M);
   pdf.text(words, M, y); y += words.length * 10 + 6;
@@ -132,67 +103,31 @@ function deliver(pdf, name, mode) {
   if (!w) pdf.save(name);
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-/** Letterhead + a title band at the top of an A4 page; returns the y below it. */
-async function letterheadA4(pdf, letterhead, title, logo) {
-  const W = pdf.internal.pageSize.getWidth(); const M = 36; const y = 30;
-  if (logo) { const [w, h] = await imgSize(logo); const s = 48 / Math.max(w, h); pdf.addImage(logo, imgType(logo), M, y, w * s, h * s); }
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(...BLUE);
-  pdf.text(String(letterhead?.schoolName ?? '').toUpperCase(), W / 2, y + 14, { align: 'center', maxWidth: W - 2 * M - 110 });
-  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(...GREY);
-  [letterhead?.address, [letterhead?.phone, letterhead?.email].filter(Boolean).join('  |  ')].filter(Boolean)
-    .forEach((s, i) => pdf.text(String(s).replace(/\s+/g, ' ').slice(0, 130), W / 2, y + 28 + i * 10, { align: 'center' }));
-  pdf.setDrawColor(...BLUE); pdf.setLineWidth(1.2); pdf.line(M, y + 56, W - M, y + 56);
-  pdf.setFillColor(...BLUE); pdf.roundedRect(W / 2 - 90, y + 64, 180, 20, 3, 3, 'F');
-  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.setTextColor(255, 255, 255);
-  pdf.text(title, W / 2, y + 78, { align: 'center' });
-  return y + 100;
-}
-function metaRows(pdf, meta, y, M, W) {
-  pdf.setFontSize(9);
-  for (let i = 0; i < meta.length; i += 2) {
-    [meta[i], meta[i + 1]].filter(Boolean).forEach((m, j) => {
-      const x = j ? W / 2 + 6 : M;
-      pdf.setFont('helvetica', 'normal'); pdf.setTextColor(...GREY); pdf.text(`${m[0]}:`, x, y);
-      pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...INK); pdf.text(String(m[1] ?? '—').slice(0, 44), x + pdf.getTextWidth(`${m[0]}:  `), y);
-    });
-    y += 13;
-  }
-  return y;
-}
-
 /** A student's fee statement (ledger) with a running balance. rows: { entryDate, entryType, particulars, refNo, debit, credit }. */
 export async function feeLedgerPdf({ student: s, rows, yearName, letterhead, mode = 'open' }) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const W = pdf.internal.pageSize.getWidth(); const H = pdf.internal.pageSize.getHeight(); const M = 36;
-  const logo = await toPdfImage(letterhead?.logoData);
-  let y = await letterheadA4(pdf, letterhead, 'FEE STATEMENT', logo);
-  y = metaRows(pdf, [['Student', s.studentName], ['Class', s.classSectionName ?? '—'], ['Admission No', s.admissionNo ?? '—'], ['Father', s.fatherName ?? '—'],
-    ['Financial year', yearName || 'All years'], ['Printed on', fmtDateTime(new Date())]], y, M, W);
+  let y = await pdfHeading(pdf, { letterhead, title: 'Fee Statement', M, meta: [['Student', s.studentName], ['Class', s.classSectionName ?? '—'], ['Admission No', s.admissionNo ?? '—'], ['Father', s.fatherName ?? '—'],
+    ['Financial year', yearName || 'All years'], ['Statement date', fmtDate(new Date())]] });
   let bal = 0; let dr = 0; let cr = 0;
   const body = rows.map((r) => {
     bal += Number(r.debit) - Number(r.credit); dr += Number(r.debit); cr += Number(r.credit);
     return [fmtDate(r.entryDate), r.entryType, `${r.particulars ?? ''}${r.refNo ? ` (${r.refNo})` : ''}`, Number(r.debit) ? inr(r.debit) : '', Number(r.credit) ? inr(r.credit) : '', inr(bal)];
   });
-  autoTable(pdf, {
-    startY: y + 4, margin: { left: M, right: M, bottom: 40 }, theme: 'grid',
+  autoTable(pdf, pdfTable({
+    startY: y + 4, margin: { left: M, right: M, bottom: 40 },
     head: [['Date', 'Entry', 'Particulars', 'Debit (Rs.)', 'Credit (Rs.)', 'Balance (Rs.)']],
     body, foot: [['', '', 'Total', inr(dr), inr(cr), inr(dr - cr)]],
-    styles: { fontSize: 8, cellPadding: 3.5, textColor: INK, lineColor: [203, 213, 225], lineWidth: 0.4 },
-    headStyles: { fillColor: BLUE, textColor: 255, fontStyle: 'bold' },
-    footStyles: { fillColor: [239, 246, 255], textColor: INK, fontStyle: 'bold' },
+    styles: { fontSize: 8, cellPadding: 3.5 },
     columnStyles: { 0: { cellWidth: 58 }, 1: { cellWidth: 60 }, 3: { cellWidth: 64, halign: 'right' }, 4: { cellWidth: 64, halign: 'right' }, 5: { cellWidth: 70, halign: 'right' } },
     didParseCell: (d) => { if (d.section !== 'body' && d.column.index >= 3) d.cell.styles.halign = 'right'; },
-  });
+  }));
   y = pdf.lastAutoTable.finalY + 16;
   if (y > H - 60) { pdf.addPage(); y = 50; }
   pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(...(dr - cr > 0 ? RED : INK));
   pdf.text(dr - cr > 0 ? `Balance due: Rs. ${inr(dr - cr)}` : 'No balance due. Thank you.', M, y);
-  const pages = pdf.getNumberOfPages();
-  for (let i = 1; i <= pages; i += 1) {
-    pdf.setPage(i); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7); pdf.setTextColor(...GREY);
-    pdf.text(`Debit = fees and fines raised; Credit = concessions, waivers and payments.  Page ${i} of ${pages}`, W / 2, H - 18, { align: 'center' });
-  }
+  pdfFooter(pdf, M, 'Debit = fees and fines raised.  Credit = concessions, waivers and payments.');
   deliver(pdf, `Fee statement ${safeName(s.studentName)}.pdf`, mode);
 }
 
@@ -205,18 +140,13 @@ export async function admissionSlipsPdf({ students, letterhead, mode = 'open' })
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a5' });
   const W = pdf.internal.pageSize.getWidth(); const H = pdf.internal.pageSize.getHeight(); const M = 30;
-  const logo = await toPdfImage(letterhead?.logoData);
   for (let n = 0; n < students.length; n += 1) {
     const s = students[n];
     if (n) pdf.addPage();
-    let y = await letterheadA4(pdf, letterhead, 'ADMISSION SLIP', logo);
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(...INK);
-    pdf.text(String(s.studentName ?? ''), M, y + 4); y += 22;
-    y = metaRows(pdf, [['Admission No', s.admissionNo], ['Admission date', fmtDate(s.admissionDate ?? new Date())], ['Class', s.classSectionName ?? '—'],
-      ['Roll No', s.rollNo ?? '—'], ['Student type', s.studentType ?? 'Day Scholar'], ['Father', s.fatherName ?? '—']], y, M, W);
-    y += 8;
+    let y = await pdfHeading(pdf, { letterhead, title: 'Admission Slip', M, meta: [['Student', s.studentName], ['Admission No', s.admissionNo], ['Admission date', fmtDate(s.admissionDate ?? new Date())], ['Class', s.classSectionName ?? '—'],
+      ['Roll No', s.rollNo ?? '—'], ['Student type', s.studentType ?? 'Day Scholar'], ['Father', s.fatherName ?? '—']] });
     const box = (title, lines, color = BLUE) => {
-      const h = 18 + lines.length * 12;
+      const h = 24 + lines.length * 12;
       pdf.setDrawColor(...color); pdf.setLineWidth(0.8); pdf.roundedRect(M, y, W - 2 * M, h, 4, 4);
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(...color); pdf.text(title, M + 8, y + 13);
       pdf.setFont('helvetica', 'normal'); pdf.setTextColor(...INK);
@@ -247,15 +177,11 @@ export async function dueNoticesPdf({ notices, letterhead, asOn, payBy, mode = '
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const W = pdf.internal.pageSize.getWidth(); const H = pdf.internal.pageSize.getHeight(); const M = 36;
-  const logo = await toPdfImage(letterhead?.logoData);
   for (let n = 0; n < notices.length; n += 1) {
     const { student: s, lines } = notices[n];
     if (n) pdf.addPage();
-    let y = await letterheadA4(pdf, letterhead, 'FEE DUE NOTICE', logo);
-    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(...INK);
-    pdf.text(`Date: ${fmtDate(asOn)}`, W - M, y, { align: 'right' });
-    y = metaRows(pdf, [['Student', s.studentName], ['Class', s.classSectionName ?? '—'], ['Admission No', s.admissionNo ?? '—'], ['Roll No', s.rollNo ?? '—']], y + 14, M, W);
-    y += 6;
+    let y = await pdfHeading(pdf, { letterhead, title: 'Fee Due Notice', note: `Date: ${fmtDate(asOn)}`, M, meta: [['Student', s.studentName], ['Class', s.classSectionName ?? '—'], ['Admission No', s.admissionNo ?? '—'], ['Roll No', s.rollNo ?? '—']] });
+    y += 8;
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(...INK);
     pdf.text(`Dear ${s.fatherName ? `Mr./Mrs. ${s.fatherName}` : 'Parent'},`, M, y); y += 16;
     const total = lines.reduce((a, l) => a + Number(l.balance), 0);
@@ -263,19 +189,18 @@ export async function dueNoticesPdf({ notices, letterhead, asOn, payBy, mode = '
       + `Please pay Rs. ${inr(total)} at the school fee counter${payBy ? ` on or before ${fmtDate(payBy)}` : ' at the earliest'}. `
       + 'If you have already paid, please ignore this notice.', W - 2 * M);
     pdf.text(para, M, y); y += para.length * 13 + 4;
-    autoTable(pdf, {
-      startY: y, margin: { left: M, right: M }, theme: 'grid',
+    autoTable(pdf, pdfTable({
+      startY: y, margin: { left: M, right: M },
       head: [['#', 'Fee', 'Year', 'Due date', 'Late by', 'Amount due (Rs.)']],
       body: lines.map((l, i) => [i + 1, l.fineReason ? `Fine - ${l.fineReason}` : l.headName === l.subHeadName ? l.headName : `${l.headName} - ${l.subHeadName}`, l.yearName, fmtDate(l.dueDate),
         l.daysOverdue > 0 ? `${l.daysOverdue} days` : '—', inr(l.balance)]),
       foot: [['', 'Total due', '', '', '', inr(total)]],
-      styles: { fontSize: 8.5, cellPadding: 4, textColor: INK, lineColor: [203, 213, 225], lineWidth: 0.4 },
-      headStyles: { fillColor: BLUE, textColor: 255, fontStyle: 'bold' },
+      styles: { fontSize: 8.5, cellPadding: 4 },
       footStyles: { fillColor: [254, 242, 242], textColor: RED, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 22, halign: 'center' }, 2: { cellWidth: 52 }, 3: { cellWidth: 60 }, 4: { cellWidth: 52 }, 5: { cellWidth: 86, halign: 'right' } },
       didParseCell: (d) => { if (d.section !== 'body' && d.column.index === 5) d.cell.styles.halign = 'right'; },
-    });
-    y = pdf.lastAutoTable.finalY + 14;
+    }));
+    y = pdf.lastAutoTable.finalY + 20;
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(...INK);
     pdf.text(pdf.splitTextToSize(rupeesInWords(total), W - 2 * M), M, y); y += 24;
     pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(...GREY);

@@ -39,7 +39,7 @@ export default function Portal() {
           ))}
         </div>
         <div className="pt-others">
-          <Link to="/student-login" className="pt-other"><span aria-hidden="true">🎓</span><span><b>Students and parents</b><small>Sign in with roll number and date of birth</small></span></Link>
+          <Link to="/student-login" className="pt-other"><span aria-hidden="true">🎓</span><span><b>Student Login</b><small>Sign in with roll number and date of birth</small></span></Link>
           <Link to="/register" className="pt-other"><span aria-hidden="true">🏫</span><span><b>New school?</b><small>Register your school</small></span></Link>
         </div>
       </main>

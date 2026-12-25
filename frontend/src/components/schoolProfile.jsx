@@ -19,6 +19,8 @@ function load(force = false) {
   return pending;
 }
 
+/** For exports: the profile once, {} when it cannot be read. */
+export const loadSchoolProfile = () => load();
 export const refreshSchoolProfile = () => load(true);
 export const forgetSchoolProfile = () => { cache = null; };
 

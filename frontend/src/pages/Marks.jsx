@@ -16,6 +16,7 @@ function usePaper(markStatus) {
   const [meta, setMeta] = useState({ canVerify: false, isTeacher: false });
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);   // the papers list has answered
   const id = params.get('paper') ?? '';
 
   const loadList = useCallback(() => api.get('/marks/papers', { params: { markStatus } }).then((r) => {
@@ -24,7 +25,7 @@ function usePaper(markStatus) {
     // start on a paper whose marks can be entered now (open, test already held); else the first one
     const first = r.data.papers.find((p) => p.markStatus === 'Open' && String(p.testDate).slice(0, 10) <= isoDate()) ?? r.data.papers[0];
     if (!id && first) setParams({ paper: String(first.testScheduleId) }, { replace: true });
-  }).catch((e) => setError(errorText(e))), [markStatus]); // eslint-disable-line react-hooks/exhaustive-deps
+  }).catch((e) => setError(errorText(e))).finally(() => setLoaded(true)), [markStatus]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadList(); }, [loadList]);
 
   const load = useCallback(() => {
@@ -33,7 +34,7 @@ function usePaper(markStatus) {
   }, [id]);
   useEffect(() => { setError(''); load(); }, [load]);
 
-  return { papers, meta, data, error, setError, id, select: (v) => setParams({ paper: v }), reload: () => { load(); loadList(); } };
+  return { papers, meta, data, error, setError, id, loading: !error && (!loaded || (!!id && !data)), select: (v) => setParams({ paper: v }), reload: () => { load(); loadList(); } };
 }
 
 function PaperPicker({ papers, id, select, empty }) {
@@ -97,7 +98,7 @@ function PaperHero({ paper }) {
 
 /** Mark Entry: the subject teacher enters marks (or Absent) for every student, then submits for verification. */
 export function MarkEntry({ rights }) {
-  const { papers, data, error, setError, id, select, reload } = usePaper(null);
+  const { papers, data, error, setError, id, select, reload, loading } = usePaper(null);
   const [edits, setEdits] = useState({});
   const [notice, setNotice] = useState('');
   const [show, setShow] = useState('all');
@@ -121,7 +122,7 @@ export function MarkEntry({ rights }) {
   const open = paper?.markStatus === 'Open';
   const future = paper && paper.testDate.slice(0, 10) > isoDate();
   const canEdit = rights.canEdit && open && !future;
-  const blocked = error && !data ? error : papers.length === 0 && !id ? 'No test paper is ready for you.' : !paper ? null
+  const blocked = loading ? null : error && !data ? error : papers.length === 0 && !id ? 'No test paper is ready for you.' : !paper ? null
     : !rights.canEdit ? 'Your login can view marks but not enter them.'
       : !open ? `These marks are ${paper.markStatus.toLowerCase()} and locked${paper.markStatus === 'Submitted' ? ` (by ${paper.submittedByName ?? 'the teacher'})` : ''}.`
         : future ? `The test is on ${fmtDate(paper.testDate)}; marks open on that day.`
@@ -215,11 +216,12 @@ export function MarkEntry({ rights }) {
         <h2>Mark Entry</h2>
         <button type="button" className="sg-info" title="Steps and checks" aria-label="Steps and checks for mark entry" onClick={() => setHelp(true)}>i</button>
         <div className="spacer" />
-        <PaperPicker papers={papers} id={id} select={select} empty="No test papers for you yet" />
+        <PaperPicker papers={papers} id={id} select={select} empty={loading ? 'Loading…' : 'No test papers for you yet'} />
       </div>
       <Flash error={error} notice={notice} />
       {help && <MarkHelp paperId={id} onClose={() => setHelp(false)} />}
 
+      {loading && <div className="card muted center" role="status">Loading…</div>}
       {paper && <PaperHero paper={paper} />}
       {blocked && <div className="mh-block" role="status"><span aria-hidden="true">🔒</span><div><b>{blocked}</b><span className="small">{blockedFix}</span></div><button type="button" className="btn small" onClick={() => setHelp(true)}>Show the steps</button></div>}
 
@@ -264,18 +266,18 @@ export function MarkEntry({ rights }) {
                           <div className="me-who"><span className={`se-av ${has ? '' : 'none'}`} style={{ '--sc': fail ? '#c4372f' : '#1f8a4c' }}>{initials(s.studentName)}</span>
                             <div><b>{s.studentName}</b><div className="muted small">{s.admissionNo}</div></div></div>
                         </td>
-                        <td>
+                        <td className="me-c-pa">
                           <div className="me-pa" role="group" aria-label={`Attendance of ${s.studentName}`}>
                             <button type="button" disabled={!canEdit} className={!e.isAbsent ? 'on p' : ''} onClick={() => setRow(s.studentId, 'isAbsent', false)}>Present</button>
                             <button type="button" disabled={!canEdit} className={e.isAbsent ? 'on a' : ''} onClick={() => setRow(s.studentId, 'isAbsent', true)}>Absent</button>
                           </div>
                         </td>
                         {split && [['internalMarks', iMax, 'Internal'], ['externalMarks', eMax, 'External']].map(([k, m, l]) => (
-                          <td key={k}><input type="number" min={0} max={m} step={0.5} inputMode="decimal" data-col={k} aria-label={`${l} marks of ${s.studentName}`}
+                          <td key={k} className="me-c-mark" data-l={`${l} / ${m}`}><input type="number" min={0} max={m} step={0.5} inputMode="decimal" data-col={k} aria-label={`${l} marks of ${s.studentName}`}
                             className={`me-mark ${badPart(e[k] ?? '', m) ? 'input-bad' : ''}`} disabled={!canEdit || (k === 'externalMarks' && e.isAbsent)} value={k === 'externalMarks' && e.isAbsent ? '' : e[k] ?? ''}
                             placeholder={k === 'externalMarks' && e.isAbsent ? 'AB' : '—'} onKeyDown={onKey} onFocus={(ev) => ev.target.select()} onChange={(ev) => setRow(s.studentId, k, ev.target.value)} />
                             {badPart(e[k] ?? '', m) && <div className="field-error small">0 – {m}</div>}</td>))}
-                        <td>
+                        <td className="me-c-mark" data-l={`${split ? 'Total' : 'Marks'} / ${max}`}>
                           <div className="me-mark-wrap">
                             {split ? <b className={`me-val ${fail ? 'bad' : ''}`}>{e.isAbsent ? 'AB' : e.marksObtained === '' ? '—' : e.marksObtained}</b> : <input data-col="m" type="number" min={0} max={max} step={0.5} inputMode="decimal" aria-label={`Marks of ${s.studentName}`}
                               className={`me-mark ${bad(e) ? 'input-bad' : fail ? 'me-fail' : ''}`}
@@ -286,12 +288,12 @@ export function MarkEntry({ rights }) {
                           </div>
                           {!split && bad(e) && <div className="field-error small">0 – {max}, steps of 0.5</div>}
                         </td>
-                        <td>
+                        <td className="me-c-res">
                           {e.isAbsent ? <span className="status s-bad">AB</span>
                             : has ? <span className={`status ${fail ? 's-bad' : 's-ok'}`}>{p}% · {fail ? 'Fail' : 'Pass'}{!isChanged(s) && s.gradeName ? ` · ${s.gradeName}` : ''}</span>
                               : <span className="muted small">not entered</span>}
                         </td>
-                        <td><input maxLength={500} disabled={!canEdit} value={e.remarks ?? ''} placeholder="Optional" onChange={(ev) => setRow(s.studentId, 'remarks', ev.target.value)} /></td>
+                        <td className="me-c-rem"><input maxLength={500} aria-label={`Remarks for ${s.studentName}`} disabled={!canEdit} value={e.remarks ?? ''} placeholder="Optional" onChange={(ev) => setRow(s.studentId, 'remarks', ev.target.value)} /></td>
                       </tr>
                     );
                   })}

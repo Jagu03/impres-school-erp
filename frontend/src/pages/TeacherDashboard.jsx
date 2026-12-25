@@ -8,6 +8,8 @@ import { TypeBadge, dayColour } from '../components/ui.jsx';
 import { BLUE, Card, STATUS, StatCard, fmtDate, useTip } from '../components/dash.jsx';
 import { fmtTime } from '../format.js';
 import { NoticeFileChips } from '../components/NoticeFiles.jsx';
+import { usePhone } from '../components/MobileNav.jsx';
+import { TeacherPhoneHome } from './MobileHome.jsx';
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const mins = (t) => { const [h, m] = String(t ?? '0:0').split(':').map(Number); return h * 60 + m; };
@@ -23,6 +25,7 @@ export default function TeacherDashboard() {
   const [error, setError] = useState('');
   const [now, setNow] = useState(nowMins());
   const [bind, tip] = useTip();
+  const phone = usePhone();
 
   useEffect(() => { api.get('/dashboard/teacher').then((r) => setD(r.data)).catch((e) => setError(errorText(e))); }, []);
   useEffect(() => { const t = setInterval(() => setNow(nowMins()), 60000); return () => clearInterval(t); }, []);
@@ -63,6 +66,7 @@ export default function TeacherDashboard() {
     return <div className="alert info">Your login is not linked to a staff record, so there is no teaching data to show. Ask the admin to link it in Staff Details.</div>;
   }
   const c = calc;
+  if (phone) return <TeacherPhoneHome d={d} c={c} now={now} greeting={greeting()} mins={mins} />;
   const maxDay = Math.max(1, ...c.perDay);
 
   const actions = [

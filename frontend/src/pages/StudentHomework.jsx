@@ -57,6 +57,8 @@ export default function StudentHomework({ canSubmit }) {
     return current === 'todo' ? r.sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate))) : r.sort((a, b) => String(b.dueDate).localeCompare(String(a.dueDate)));
   }, [list, current]);
   const late = list.filter((r) => r.isOverdue).length;
+  const missed = list.filter((r) => r.submissionStatus === 'NotSubmitted').length;   // closed by the teacher without an answer
+  const done = list.length - count('todo') - missed;
   const marked = list.filter((r) => r.marksObtained != null && r.maxMarks);
   const avg = marked.length ? Math.round((marked.reduce((a, r) => a + Number(r.marksObtained) / Number(r.maxMarks), 0) / marked.length) * 100) : null;
 
@@ -82,10 +84,10 @@ export default function StudentHomework({ canSubmit }) {
       <section className="shw-hero">
         <div>
           <h2>My Homework</h2>
-          <p>{count('todo') ? <>You have <b>{count('todo')}</b> to do{late ? <>, <b>{late}</b> past the due date</> : ''}.</> : list.length ? 'All done. Well done! 🎉' : 'No homework yet.'}</p>
+          <p>{count('todo') ? <>You have <b>{count('todo')}</b> to do{late ? <>, <b>{late}</b> past the due date</> : ''}.</> : missed ? <>Nothing left to do. <b>{missed}</b> {missed === 1 ? 'was' : 'were'} not handed in.</> : list.length ? 'All done. Well done! 🎉' : 'No homework yet.'}</p>
         </div>
-        <div className="shw-ring" style={{ '--p': `${list.length ? Math.round(((list.length - count('todo')) / list.length) * 100) : 0}%` }} aria-label="Homework handed in">
-          <span><b>{list.length - count('todo')}/{list.length}</b><small>done</small></span>
+        <div className="shw-ring" style={{ '--p': `${list.length ? Math.round((done / list.length) * 100) : 0}%` }} aria-label="Homework handed in">
+          <span><b>{done}/{list.length}</b><small>done</small></span>
         </div>
       </section>
       {avg != null && <div className="shw-avg">⭐ Average mark so far: <b>{avg}%</b> over {marked.length} checked homework</div>}
@@ -101,7 +103,7 @@ export default function StudentHomework({ canSubmit }) {
 
       {!shown.length ? (
         <div className="card shw-empty"><div>{current === 'todo' ? '🎉' : '📚'}</div><b>{current === 'todo' ? 'Nothing to do' : 'Nothing here yet'}</b>
-          <span className="muted small">{current === 'todo' ? 'All your homework is handed in.' : 'Homework from your teachers shows here.'}</span></div>
+          <span className="muted small">{current === 'todo' ? missed ? 'No homework is waiting for you.' : 'All your homework is handed in.' : 'Homework from your teachers shows here.'}</span></div>
       ) : (
         <div className="shw-list">
           {shown.map((r) => {

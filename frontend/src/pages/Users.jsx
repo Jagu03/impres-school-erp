@@ -4,6 +4,7 @@ import { Flash, warn } from '../components/alerts.jsx';
 import { useLookups } from '../components/MasterPage.jsx';
 import { GridTable, TypeBadge, YesNo, YesNoToggle, useGrid, EditBtn } from '../components/ui.jsx';
 import Drawer from '../components/Drawer.jsx';
+import { PhonesDrawer } from '../components/Devices.jsx';
 import { fmtDateTime } from '../format.js';
 
 const USER_COLUMNS = [
@@ -27,6 +28,7 @@ export default function Users({ rights }) {
   const [q, setQ] = useState('');
   const [view, setView] = useState('cards');
   const [busy, setBusy] = useState(false);
+  const [phones, setPhones] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const lookups = useLookups(['roles']);
@@ -79,6 +81,7 @@ export default function Users({ rights }) {
         <h2>User Management</h2>
         <div className="spacer" />
         <input className="search" placeholder="Name, username, mobile…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" className="btn" onClick={() => setPhones(true)}><span aria-hidden="true">📱</span> Phones</button>
         {rights.canAdd && <button className="btn primary" onClick={() => open(null)}>+ Add user</button>}
       </div>
       <p className="muted small">Logins for administrators and other office users. Staff logins are created in Staff Details; student logins during admission.
@@ -131,6 +134,7 @@ export default function Users({ rights }) {
         </div>
       )}
 
+      {phones && <PhonesDrawer canEdit={rights.canEdit} onClose={() => setPhones(false)} />}
       {editing && (
         <Drawer kicker="User Management" title={editing.userId ? `Edit ${editing.displayName || 'user'}` : 'New user'} onClose={() => setEditing(null)} onSubmit={save}
           footer={<><div className="spacer" /><button type="button" className="btn" onClick={() => setEditing(null)}>Cancel</button>

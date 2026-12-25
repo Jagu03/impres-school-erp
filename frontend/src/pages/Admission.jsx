@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { Flash, ask, warn } from '../components/alerts.jsx';
-import { GridTable, TypeBadge, YesNoToggle, useGrid } from '../components/ui.jsx';
+import { GridTable, YesNoToggle, useGrid } from '../components/ui.jsx';
 import { DateInput } from '../components/inputs.jsx';
 import { fmtDate } from '../format.js';
-import { ageOn, initials } from './ApplicationBoard.jsx';
+import { ageOn, initials, useMore } from './ApplicationBoard.jsx';
 
 const APP_COLUMNS = [
   { key: 'applicationNo', label: 'Application no', text: (a) => a.applicationNo },
@@ -51,6 +51,7 @@ export default function Admission({ rights }) {
     return pending.filter((a) => (!cls || a.className === cls) && (!only || (only === 'other' ? !!a.previousSchool : a.gender === only))
       && (!t || `${a.studentName} ${a.applicationNo} ${a.fatherName ?? ''} ${a.fatherMobileNo ?? ''}`.toLowerCase().includes(t)));
   }, [pending, cls, q, only]);
+  const [shown, more] = useMore(list);
   const grid = useGrid(list, APP_COLUMNS, { id: 'STUDENT_ADMISSION', title: 'Pending Applications' });
   const full = (s) => s.maxStrength != null && s.strength >= s.maxStrength;
 
@@ -111,26 +112,15 @@ export default function Admission({ rights }) {
   </>;
 
   return (
-    <div className="adm">
-      <div className="page-head">
-        <h2>Student Admission</h2>
-        <div className="spacer" />
-        <input className="search" placeholder="Name, application no, mobile…" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      <p className="muted small">
-        Applications entered in <Link to="/app/student_application">Student Application Form</Link> wait here. Admit gives the student an
-        admission number, a class-section and (optionally) a login; Reject keeps the reason with the application.
-      </p>
+    <div className="hsa sf adm">
+      <header className="hsa-head">
+        <div>
+          <h2>Student Admission</h2>
+          <p>Press <b>Admit</b> next to a student, choose the section and save. New applications come from <Link to="/app/student_application">Student Application Form</Link>.</p>
+        </div>
+        <Link className="btn" to="/app/student_admission_bulk">Admit many together</Link>
+      </header>
       <Flash error={error} notice={notice} />
-
-      <div className="hw-tiles">
-        <button type="button" className={`hw-tile ${!only && !cls ? 'on' : ''}`} style={{ '--c': '#b7791f' }} onClick={() => { setOnly(''); setCls(''); }} aria-pressed={!only && !cls}><b>{pending.length}</b><span>Waiting for admission</span></button>
-        <button type="button" className={`hw-tile ${cls ? 'on' : ''}`} style={{ '--c': '#2457c5' }} title="Pick a class below" onClick={() => document.querySelector('.adm .hw-chips')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><b>{classes.length}</b><span>Classes applied for{cls ? ` · ${cls}` : ''}</span></button>
-        <button type="button" className={`hw-tile ${only === 'Female' ? 'on' : ''}`} style={{ '--c': '#be185d' }} onClick={() => setOnly(only === 'Female' ? '' : 'Female')} aria-pressed={only === 'Female'}><b>{pending.filter((a) => a.gender === 'Female').length}</b><span>Girls</span></button>
-        <button type="button" className={`hw-tile ${only === 'Male' ? 'on' : ''}`} style={{ '--c': '#1d4ed8' }} onClick={() => setOnly(only === 'Male' ? '' : 'Male')} aria-pressed={only === 'Male'}><b>{pending.filter((a) => a.gender === 'Male').length}</b><span>Boys</span></button>
-        <button type="button" className={`hw-tile ${only === 'other' ? 'on' : ''}`} style={{ '--c': '#7b4fc4' }} onClick={() => setOnly(only === 'other' ? '' : 'other')} aria-pressed={only === 'other'}><b>{pending.filter((a) => a.previousSchool).length}</b><span>From another school</span></button>
-      </div>
-      {(only || cls) && <div className="tile-filter">Showing: <b>{[cls, { Female: 'Girls', Male: 'Boys', other: 'From another school' }[only]].filter(Boolean).join(' · ')}</b> ({list.length}) <button type="button" className="link-btn" onClick={() => { setOnly(''); setCls(''); }}>Show all</button></div>}
 
       {admitting && (
         <form className="card adm-panel" onSubmit={admit} noValidate>
@@ -197,14 +187,25 @@ export default function Admission({ rights }) {
         </form>
       )}
 
-      <div className="hw-toolbar">
-        <div className="hw-chips">
-          <button type="button" className={`chip ${cls === '' ? 'on' : ''}`} onClick={() => setCls('')}>All classes <span className="chip-n">{pending.length}</span></button>
-          {classes.map(([c, n]) => <button key={c} type="button" className={`chip ${cls === c ? 'on' : ''}`} onClick={() => setCls(c)}>{c} <span className="chip-n">{n}</span></button>)}
+      <section className="hsa-summary">
+        <div className="hsa-cards sf-four">
+          {[['', 'Waiting for admission', pending.length, 't-pri'], ['Female', 'Girls', pending.filter((a) => a.gender === 'Female').length, 't-warn'],
+            ['Male', 'Boys', pending.filter((a) => a.gender === 'Male').length, 't-info'], ['other', 'From another school', pending.filter((a) => a.previousSchool).length, 't-ok']].map(([k, label, n, tone]) => (
+            <button key={label} type="button" className={`hsa-card ${tone} ${only === k ? 'on' : ''}`} aria-pressed={only === k} onClick={() => { setOnly(only === k ? '' : k); if (!k) setCls(''); }}><b>{n}</b><span>{label}</span></button>
+          ))}
         </div>
+      </section>
+
+      <div className="hsa-tools">
+        <input className="search" placeholder="Name, application no, mobile…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find an application" />
+        <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Class">
+          <option value="">All classes ({pending.length})</option>
+          {classes.map(([c, n]) => <option key={c} value={c}>{c} ({n})</option>)}
+        </select>
+        {(only || cls || q) && <span className="muted small">{list.length} shown · <button type="button" className="link-btn" onClick={() => { setOnly(''); setCls(''); setQ(''); }}>Show all</button></span>}
         <div className="spacer" />
         <div className="segmented" role="group" aria-label="View">
-          <button type="button" className={view === 'cards' ? 'on' : ''} onClick={() => setView('cards')}>Cards</button>
+          <button type="button" className={view === 'cards' ? 'on' : ''} onClick={() => setView('cards')}>List</button>
           <button type="button" className={view === 'table' ? 'on' : ''} onClick={() => setView('table')}>Table</button>
         </div>
       </div>
@@ -212,28 +213,27 @@ export default function Admission({ rights }) {
       {view === 'table' ? (
         <GridTable grid={grid} rowKey={(a) => a.applicationId} total={list.length} empty="No pending applications." actionsLabel="Actions" actions={actions} />
       ) : (
-        <div className="ap-grid">
-          {list.map((a) => (
-            <article key={a.applicationId} className={`ap-card st-pending ${admitting?.applicationId === a.applicationId ? 'on' : ''}`}>
-              <div className="ap-head">
-                <span className={`ap-av ${a.gender === 'Female' ? 'f' : ''}`}>{initials(a.studentName)}</span>
-                <div className="ap-who"><b>{a.studentName}</b><span className="muted small">{a.applicationNo}</span></div>
-                <TypeBadge name={a.gender} />
-              </div>
-              <div className="ap-class"><span>Applying for</span><b>{a.className}</b><span className="muted small">{a.yearName}</span></div>
-              <dl className="ap-facts">
-                <dt>Born</dt><dd>{fmtDate(a.dob)}{ageOn(a.dob) != null ? ` · ${ageOn(a.dob)} yrs` : ''}</dd>
-                {a.fatherName && <><dt>Father</dt><dd>{a.fatherName}</dd></>}
-                {(a.fatherMobileNo || a.motherMobileNo) && <><dt>Mobile</dt><dd>{a.fatherMobileNo || a.motherMobileNo}</dd></>}
-                {a.previousSchool && <><dt>From</dt><dd title={a.previousSchool}>{a.previousSchool}</dd></>}
-              </dl>
-              <div className="ap-actions">{actions(a)}</div>
-            </article>
-          ))}
-          {loaded && list.length === 0 && (
-            <div className="card muted hw-empty">{pending.length ? 'No application matches.' : 'No pending applications. New ones are added in Student Application Form.'}</div>
-          )}
-        </div>
+        <>
+          <section className="hsa-room sf-adm">
+            {shown.map((a) => {
+              const mobile = a.fatherMobileNo || a.motherMobileNo;
+              return (
+                <div key={a.applicationId} className={`hsa-row ${admitting?.applicationId === a.applicationId ? 'ticked' : ''}`}>
+                  <div className="sf-who">
+                    <span className={`ap-av ${a.gender === 'Female' ? 'f' : ''}`} aria-hidden="true">{initials(a.studentName)}</span>
+                    <div className="hsa-who"><b>{a.studentName}</b><span>{a.applicationNo}</span></div>
+                  </div>
+                  <div className="sf-cell"><b>{a.className}</b><span>{a.yearName}</span></div>
+                  <div className="sf-cell"><span>{a.gender}{ageOn(a.dob) != null ? `, ${ageOn(a.dob)} years` : ''} · born {fmtDate(a.dob)}</span>{a.previousSchool && <span>From {a.previousSchool}</span>}</div>
+                  <div className="sf-cell"><span>{a.fatherName || a.motherName || '—'}</span>{mobile && <span>{mobile}</span>}</div>
+                  <div className="sf-acts">{actions(a)}</div>
+                </div>
+              );
+            })}
+            {loaded && list.length === 0 && <p className="muted center sf-none">{pending.length ? 'No application matches.' : 'No pending applications. New ones are added in Student Application Form.'}</p>}
+          </section>
+          {more}
+        </>
       )}
     </div>
   );

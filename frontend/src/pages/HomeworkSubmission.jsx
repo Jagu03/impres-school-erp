@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { Flash, confirm } from '../components/alerts.jsx';
-import { TeachHero } from '../components/TeachUI.jsx';
 import { useAuth } from '../auth.jsx';
 import StudentHomework, { statusLabel } from './StudentHomework.jsx';
 import { fmtDate, fmtDateTime } from '../format.js';
@@ -19,10 +18,10 @@ export default function HomeworkSubmission({ rights }) {
 const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const RESULT = [['Pending', 'To check'], ['Checked', 'Checked'], ['NotSubmitted', 'Not submitted']];
 
-/** Staff side: homework header, hand-in figures, filters, one row per student with Checked / Not submitted and marks. */
+/** Staff side: choose a homework, see how many handed it in, then one row per student with the result, marks and remarks. */
 function CheckHomework({ rights }) {
   const [params, setParams] = useSearchParams();
-  const [list, setList] = useState([]);
+  const [list, setList] = useState(null);
   const [data, setData] = useState(null);
   const [edits, setEdits] = useState({});     // studentId -> { submissionStatus, marksObtained, teacherRemarks }
   const [show, setShow] = useState('all');
@@ -34,6 +33,7 @@ function CheckHomework({ rights }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const hw = params.get('hw') ?? '';
+  const all = list ?? [];
 
   useEffect(() => {
     api.get('/homework-submissions/homework').then((r) => {
@@ -76,9 +76,9 @@ function CheckHomework({ rights }) {
 
   // the homework to choose from, and the one before / after the open one
   const waiting = (x) => Math.max(0, (x.submittedCount ?? 0) - (x.checkedCount ?? 0));
-  const classes = [...new Set(list.map((x) => x.classSectionName))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  const subjects = [...new Set(list.map((x) => x.subjectName))].sort();
-  const choices = list.filter((x) => (!cls || x.classSectionName === cls) && (!subject || x.subjectName === subject) && (!onlyCheck || waiting(x) > 0));
+  const classes = [...new Set(all.map((x) => x.classSectionName))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const subjects = [...new Set(all.map((x) => x.subjectName))].sort();
+  const choices = all.filter((x) => (!cls || x.classSectionName === cls) && (!subject || x.subjectName === subject) && (!onlyCheck || waiting(x) > 0));
   const at = choices.findIndex((x) => String(x.homeworkId) === String(hw));
   const inList = at >= 0;
   async function go(id) {
@@ -96,8 +96,8 @@ function CheckHomework({ rights }) {
     setRow(s.studentId, 'submissionStatus', v === 'Pending' ? (handedIn(s) ? (s.submissionStatus === 'Checked' ? 'Submitted' : s.submissionStatus) : 'Pending') : v);
   }
 
+  const max = h?.maxMarks ? Number(h.maxMarks) : null;
   async function save() {
-    const max = h?.maxMarks ? Number(h.maxMarks) : null;
     const bad = changed.filter((s) => { const m = edits[s.studentId].marksObtained; return m !== '' && (Number(m) < 0 || (max != null && Number(m) > max)); });
     if (bad.length) { setError(`Marks must be 0 to ${max}: roll ${bad.map((s) => s.rollNo).join(', ')}.`); return; }
     setError(''); setNotice(''); setBusy(true);
@@ -117,110 +117,117 @@ function CheckHomework({ rights }) {
 
   const due = h && String(h.dueDate).slice(0, 10);
   const overdue = due && due < new Date().toISOString().slice(0, 10);
+  const percent = st.total ? Math.round((st.handed / st.total) * 100) : 0;
+  const CARDS = [['all', 'All students', st.total, 't-pri'], ['tocheck', 'To check', st.toCheck, 't-warn'], ['checked', 'Checked', st.checked, 't-ok'],
+    ['waiting', 'Not handed in', st.total - st.handed - st.notSub, 't-none'], ['late', 'Handed in late', st.late, 't-info'], ['notsub', 'Not submitted', st.notSub, 't-bad']];
 
   return (
-    <div className="hs">
-      <TeachHero code="HOMEWORK_SUBMISSION" tone="green" title="Homework Submission" text="Choose a homework, read what each student handed in, then mark it Checked with marks or Not submitted."
-        stats={[['homework', list.length], ['answers to check', list.reduce((a, x) => a + waiting(x), 0)]]} />
-      <div className="card tu-pick">
-        <select value={cls} onChange={(e) => setCls(e.target.value)} aria-label="Class"><option value="">All classes</option>{classes.map((c) => <option key={c}>{c}</option>)}</select>
-        <select value={subject} onChange={(e) => setSubject(e.target.value)} aria-label="Subject"><option value="">All subjects</option>{subjects.map((s) => <option key={s}>{s}</option>)}</select>
-        <button type="button" className={`chip ${onlyCheck ? 'on' : ''}`} aria-pressed={onlyCheck} onClick={() => setOnlyCheck(!onlyCheck)}>Only with answers to check</button>
-        <div className="tu-pick-main">
-          <button type="button" className="btn small" disabled={at <= 0} onClick={() => go(choices[at - 1]?.homeworkId)} aria-label="Previous homework">‹</button>
-          <select value={inList ? hw : ''} onChange={(e) => go(e.target.value)} aria-label="Homework">
-            {!inList && <option value="">{list.length === 0 ? 'No published homework' : choices.length ? `— Choose from ${choices.length} homework —` : 'No homework matches'}</option>}
-            {choices.map((x) => <option key={x.homeworkId} value={x.homeworkId}>{fmtDate(x.dueDate)} · {x.classSectionName} · {x.subjectName} · {x.title}{waiting(x) ? ` (${waiting(x)} to check)` : ''}</option>)}
-          </select>
-          <button type="button" className="btn small" disabled={!choices.length || at >= choices.length - 1} onClick={() => go(choices[at + 1]?.homeworkId)} aria-label="Next homework">›</button>
+    <div className="hsa sf">
+      <header className="hsa-head">
+        <div>
+          <h2>Homework Submission</h2>
+          <p>Choose a homework, read each answer, then tap <b>Checked</b> or <b>Not submitted</b> and press <b>Save</b>.</p>
         </div>
-      </div>
-      <Flash error={error} notice={notice} />
-      {list.length === 0 && <div className="card mp-empty"><div className="mp-empty-ico">📚</div><b>No published homework yet</b><span className="muted small">Publish homework in Homework Management; students then hand it in here.</span></div>}
+        {all.length > 0 && <div className="sf-count"><b>{all.reduce((a, x) => a + waiting(x), 0)}</b> answers to check, <b>{all.length}</b> homework in all</div>}
+      </header>
 
-      {h && (
-        <div className="card me-hero">
-          <div className="me-hero-main">
-            <span className="lp-subj" style={{ '--lc': '#2457c5' }}>{h.subjectName}</span>
-            <h3>{h.title}</h3>
-            <div className="me-facts">
-              <span>🏫 {h.classSectionName}</span>
-              <span className={overdue ? 'hs-over' : ''}>📅 Due {fmtDate(h.dueDate)}{overdue ? ' (past due)' : ''}</span>
-              {h.maxMarks ? <span>📝 {Number(h.maxMarks)} marks</span> : <span>📝 No marks</span>}
+      <Flash error={error} notice={notice} />
+      {list && !list.length && <div className="card mp-empty"><div className="mp-empty-ico">📚</div><b>No published homework yet</b><span className="muted small">Publish homework in Homework Management; students then hand it in here.</span></div>}
+
+      {all.length > 0 && (
+        <section className="hsa-summary">
+          <div className="sf-pick">
+            <label>Class<select value={cls} onChange={(e) => setCls(e.target.value)}><option value="">All classes</option>{classes.map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label>Subject<select value={subject} onChange={(e) => setSubject(e.target.value)}><option value="">All subjects</option>{subjects.map((s) => <option key={s}>{s}</option>)}</select></label>
+            <div className="sf-pick-main">
+              <label htmlFor="hw-pick">Homework</label>
+              <div>
+                <button type="button" className="btn" disabled={at <= 0} onClick={() => go(choices[at - 1]?.homeworkId)} aria-label="Previous homework" title="Previous homework">‹</button>
+                <select id="hw-pick" value={inList ? hw : ''} onChange={(e) => go(e.target.value)}>
+                  {!inList && <option value="">{choices.length ? `— Choose from ${choices.length} homework —` : 'No homework matches'}</option>}
+                  {choices.map((x) => <option key={x.homeworkId} value={x.homeworkId}>{fmtDate(x.dueDate)} · {x.classSectionName} · {x.subjectName} · {x.title}{waiting(x) ? ` (${waiting(x)} to check)` : ''}</option>)}
+                </select>
+                <button type="button" className="btn" disabled={!choices.length || at >= choices.length - 1} onClick={() => go(choices[at + 1]?.homeworkId)} aria-label="Next homework" title="Next homework">›</button>
+              </div>
             </div>
+            <label className="sf-check"><input type="checkbox" checked={onlyCheck} onChange={(e) => setOnlyCheck(e.target.checked)} />Only with answers to check</label>
           </div>
-          <div className="hs-ring" style={{ '--p': `${st.total ? Math.round((st.handed / st.total) * 100) : 0}%` }}>
-            <span><b>{st.handed}/{st.total}</b><small>handed in</small></span>
-          </div>
-        </div>
+
+          {h && (
+            <div className="sf-now">
+              <div className="sf-now-title">
+                <h3>{h.title}</h3>
+                <div className="sf-facts">
+                  <span>📘 {h.subjectName}</span>
+                  <span>🏫 {h.classSectionName}</span>
+                  <span className={overdue ? 'sf-over' : ''}>📅 Due {fmtDate(h.dueDate)}{overdue ? ' (past due)' : ''}</span>
+                  <span>📝 {max ? `${max} marks` : 'No marks'}</span>
+                </div>
+              </div>
+              <div className="hsa-progress"><span><b>{st.handed} of {st.total}</b> handed in</span><div className="hsa-bar" role="img" aria-label={`${percent}% handed in`}><i style={{ width: `${percent}%` }} /></div></div>
+            </div>
+          )}
+
+          {data && (
+            <div className="hsa-cards six">
+              {CARDS.map(([k, label, n, tone]) => (
+                <button key={k} type="button" className={`hsa-card ${tone} ${show === k ? 'on' : ''}`} aria-pressed={show === k} onClick={() => setShow(show === k ? 'all' : k)}><b>{n}</b><span>{label}</span></button>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       {data && (
         <>
-          <div className="hw-tiles me-tiles">
-            {[['all', 'Students', st.total, '#2457c5'], ['tocheck', 'To check', st.toCheck, '#b7791f'], ['checked', 'Checked', st.checked, '#1f8a4c'],
-              ['waiting', 'Not handed in', st.total - st.handed - st.notSub, '#64748b'], ['late', 'Handed in late', st.late, '#c2410c'],
-              ['notsub', 'Marked not submitted', st.notSub, '#c4372f']].map(([k, label, n, c]) => (
-              <button key={k} type="button" className={`hw-tile ${show === k ? 'on' : ''}`} style={{ '--c': c }} onClick={() => setShow(show === k ? 'all' : k)} aria-pressed={show === k}><b>{n}</b><span>{label}</span></button>
-            ))}
+          <div className="hsa-tools">
+            <input className="search" placeholder="Find a student…" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find a student" />
+            {show !== 'all' && <span className="muted small">Showing <b>{CARDS.find(([k]) => k === show)[1]}</b> · <button type="button" className="link-btn" onClick={() => setShow('all')}>Show all</button></span>}
+            <div className="spacer" />
+            {rights.canEdit && st.toCheck > 0 && (
+              <button type="button" className="btn small" onClick={() => students.filter((s) => handedIn(s) && result(s) === 'Pending').forEach((s) => setResult(s, 'Checked'))}>
+                ✅ Mark all {st.toCheck} handed-in as checked
+              </button>
+            )}
           </div>
-          {show !== 'all' && <div className="tile-filter small">Showing: <b>{{ tocheck: 'To check', checked: 'Checked', waiting: 'Not handed in', late: 'Handed in late', notsub: 'Marked not submitted' }[show]}</b> <button type="button" className="link-btn" onClick={() => setShow('all')}>Show all</button></div>}
 
-          <div className="card me-card">
-            <div className="se-toolbar">
-              <input className="search" placeholder="Find a student…" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find a student" />
-              <span className="muted small">Mark each student Checked (with marks) or Not submitted.</span>
-              <div className="spacer" />
-              {rights.canEdit && st.toCheck > 0 && (
-                <button type="button" className="chip" onClick={() => students.filter((s) => handedIn(s) && result(s) === 'Pending').forEach((s) => setResult(s, 'Checked'))}>
-                  Mark all {st.toCheck} handed-in as checked
-                </button>
-              )}
-            </div>
-            <div className="table-wrap">
-              <table className="me-table">
-                <thead><tr><th>Roll</th><th>Student</th><th>Handed in</th><th>Answer</th><th>Result</th><th>Marks{h?.maxMarks ? ` / ${Number(h.maxMarks)}` : ''}</th><th>Remarks</th></tr></thead>
-                <tbody>
-                  {shown.map((s) => {
-                    const e = edits[s.studentId] ?? {};
-                    const r = result(s);
-                    return (
-                      <tr key={s.studentId} className={isChanged(s) ? 'row-highlight' : ''}>
-                        <td className="me-roll">{s.rollNo}</td>
-                        <td><div className="me-who"><span className={`se-av ${handedIn(s) ? '' : 'none'}`} style={{ '--sc': '#2457c5' }}>{initials(s.studentName)}</span>
-                          <div><b>{s.studentName}</b><div className="muted small">{s.admissionNo}</div></div></div></td>
-                        <td className="nowrap">
-                          <span className={`status ${STATUS_CLASS[s.submissionStatus]}`}>{statusLabel(s.submissionStatus)}</span>
-                          {handedIn(s) && <div className="muted small">{fmtDateTime(s.submittedDateTime)}</div>}
-                        </td>
-                        <td className="answer">{s.studentRemarks || <span className="muted">—</span>}
-                          {s.submissionFilePath && <div className="small"><a href={s.submissionFilePath} target="_blank" rel="noreferrer">Open link ↗</a></div>}
-                        </td>
-                        <td>
-                          <div className="me-pa hs-res" role="group" aria-label={`Result for ${s.studentName}`}>
-                            {RESULT.map(([k, label]) => (
-                              <button key={k} type="button" disabled={!rights.canEdit} className={r === k ? `on ${k === 'Checked' ? 'p' : k === 'NotSubmitted' ? 'a' : 'w'}` : ''}
-                                onClick={() => setResult(s, k)}>{k === 'Pending' && !handedIn(s) ? 'Waiting' : label}</button>
-                            ))}
-                          </div>
-                        </td>
-                        <td>
-                          <input type="number" min={0} max={h.maxMarks ?? undefined} step={0.5} className="me-mark"
-                            disabled={!rights.canEdit || e.submissionStatus !== 'Checked'} value={e.marksObtained ?? ''}
-                            onChange={(ev) => setRow(s.studentId, 'marksObtained', ev.target.value)} />
-                        </td>
-                        <td><input maxLength={1000} disabled={!rights.canEdit} value={e.teacherRemarks ?? ''} placeholder="Optional" onChange={(ev) => setRow(s.studentId, 'teacherRemarks', ev.target.value)} /></td>
-                      </tr>
-                    );
-                  })}
-                  {shown.length === 0 && <tr><td colSpan={7} className="muted center">{students.length ? 'No students in this filter.' : 'No students were given this homework.'}</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <section className="hsa-room sf-hw">
+            {shown.map((s) => {
+              const e = edits[s.studentId] ?? {};
+              const r = result(s);
+              const tone = r === 'Checked' ? 'is-present' : r === 'NotSubmitted' ? 'is-absent' : handedIn(s) ? 'is-leave' : '';
+              return (
+                <div key={s.studentId} className={`hsa-row ${tone} ${isChanged(s) ? 'ticked' : ''}`}>
+                  <div className="sf-who">
+                    <span className={`se-av ${handedIn(s) ? '' : 'none'}`} style={{ '--sc': '#2457c5' }} aria-hidden="true">{initials(s.studentName)}</span>
+                    <div className="hsa-who"><b>{s.studentName}</b><span>Roll {s.rollNo} · {s.admissionNo}</span></div>
+                  </div>
+                  <div className="sf-answer">
+                    <div><span className={`status ${STATUS_CLASS[s.submissionStatus]}`}>{statusLabel(s.submissionStatus)}</span>{handedIn(s) && <span className="muted small"> {fmtDateTime(s.submittedDateTime)}</span>}</div>
+                    {s.studentRemarks && <p>{s.studentRemarks}</p>}
+                    {s.submissionFilePath && <a className="small" href={s.submissionFilePath} target="_blank" rel="noreferrer">📎 Open the answer ↗</a>}
+                  </div>
+                  <div className="hsa-marks" role="group" aria-label={`Result for ${s.studentName}`}>
+                    {RESULT.map(([k, label]) => (
+                      <button key={k} type="button" disabled={!rights.canEdit} aria-pressed={r === k} className={`hsa-mark ${k === 'Checked' ? 't-ok' : k === 'NotSubmitted' ? 't-bad' : handedIn(s) ? 't-warn' : 't-none'} ${r === k ? 'on' : ''}`}
+                        onClick={() => setResult(s, k)}>{k === 'Pending' && !handedIn(s) ? 'Waiting' : label}</button>
+                    ))}
+                  </div>
+                  <label className="sf-field">Marks{max ? ` / ${max}` : ''}
+                    <input type="number" min={0} max={h?.maxMarks ?? undefined} step={0.5} disabled={!rights.canEdit || e.submissionStatus !== 'Checked'} value={e.marksObtained ?? ''}
+                      onChange={(ev) => setRow(s.studentId, 'marksObtained', ev.target.value)} />
+                  </label>
+                  <label className="sf-field">Remarks
+                    <input maxLength={1000} disabled={!rights.canEdit} value={e.teacherRemarks ?? ''} placeholder="Optional" onChange={(ev) => setRow(s.studentId, 'teacherRemarks', ev.target.value)} />
+                  </label>
+                </div>
+              );
+            })}
+            {shown.length === 0 && <p className="muted center sf-none">{students.length ? 'No students match this.' : 'No students were given this homework.'}</p>}
+          </section>
 
           {rights.canEdit && changed.length > 0 && (
-            <div className="se-savebar">
+            <div className="se-savebar hsa-save">
               <span><b>{changed.length}</b> unsaved change{changed.length > 1 ? 's' : ''}</span>
               <div className="spacer" />
               <button type="button" className="btn" disabled={busy} onClick={() => reset(students)}>Undo</button>

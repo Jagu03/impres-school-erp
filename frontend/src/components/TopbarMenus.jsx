@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import Drawer from './Drawer.jsx';
+import { DevicesDrawer } from './Devices.jsx';
 import { fmtDate, fmtDateTime, isoDate } from '../format.js';
 
 /*
@@ -30,6 +31,7 @@ function useDismiss(open, setOpen, ref) {
 export function ProfileMenu({ session, portal, onPassword, onSignOut, onCustomize, onOtp }) {
   const [open, setOpen] = useState(false);
   const [details, setDetails] = useState(false);
+  const [devices, setDevices] = useState(false);
   const box = useRef(null);
   useDismiss(open, setOpen, box);
   const u = session.user;
@@ -50,6 +52,7 @@ export function ProfileMenu({ session, portal, onPassword, onSignOut, onCustomiz
           </div>
           <button type="button" role="menuitem" className="upm-item" onClick={pick(() => setDetails(true))}><span aria-hidden="true">👤</span>Profile details</button>
           {u.role !== 'Student' && <button type="button" role="menuitem" className="upm-item" onClick={pick(onPassword)}><span aria-hidden="true">🔒</span>Change password</button>}
+          <button type="button" role="menuitem" className="upm-item" onClick={pick(() => setDevices(true))}><span aria-hidden="true">📱</span>My devices</button>
           {/* also in the top bar on wider screens; on a phone the bar has no room for them */}
           {onOtp && <button type="button" role="menuitem" className="upm-item upm-narrow" onClick={pick(onOtp)}><span aria-hidden="true">🛡️</span>One-time code (OTP)</button>}
           {onCustomize && <button type="button" role="menuitem" className="upm-item upm-narrow" onClick={pick(onCustomize)}><span aria-hidden="true">🎨</span>Customize</button>}
@@ -59,6 +62,7 @@ export function ProfileMenu({ session, portal, onPassword, onSignOut, onCustomiz
       )}
       {/* the top bar's backdrop blur traps position:fixed children, so the drawer is rendered on <body> */}
       {details && createPortal(<ProfileDrawer session={session} portal={portal} onClose={() => setDetails(false)} />, document.body)}
+      {devices && createPortal(<DevicesDrawer onClose={() => setDevices(false)} />, document.body)}
     </div>
   );
 }

@@ -314,15 +314,15 @@ export function VehicleCost() {
     { key: 'veh', label: 'Vehicle', text: (r) => `${r.vehicleName} (${r.registrationNo})` },
     { key: 'route', label: 'Route', text: (r) => r.currentRoute ?? '' },
     { key: 'fills', label: 'Fills', text: (r) => String(r.fills) }, { key: 'lit', label: 'Litres', text: (r) => String(r.litres) },
-    { key: 'fuel', label: 'Fuel cost (₹)', text: (r) => String(r.fuelCost) }, { key: 'exp', label: 'Expenses (₹)', text: (r) => String(r.expenseCost) },
-    { key: 'total', label: 'Total (₹)', text: (r) => String(r.totalCost) }, { key: 'km', label: 'Km run', text: (r) => (r.kmRun != null ? String(r.kmRun) : '') },
-    { key: 'mil', label: 'Km / litre', text: (r) => (r.avgMileage != null ? String(r.avgMileage) : '') }, { key: 'cpk', label: 'Cost / km (₹)', text: (r) => (r.costPerKm != null ? String(r.costPerKm) : '') },
+    { key: 'fuel', label: 'Fuel cost', money: true, sum: true, text: (r) => String(r.fuelCost) }, { key: 'exp', label: 'Expenses', money: true, sum: true, text: (r) => String(r.expenseCost) },
+    { key: 'total', label: 'Total', money: true, sum: true, text: (r) => String(r.totalCost) }, { key: 'km', label: 'Km run', text: (r) => (r.kmRun != null ? String(r.kmRun) : '') },
+    { key: 'mil', label: 'Km / litre', text: (r) => (r.avgMileage != null ? String(r.avgMileage) : '') }, { key: 'cpk', label: 'Cost / km', money: true, text: (r) => (r.costPerKm != null ? String(r.costPerKm) : '') },
     { key: 'stu', label: 'Students', text: (r) => String(r.students) },
-    { key: 'cps', label: 'Cost / student (₹)', text: (r) => (r.students > 0 ? String(Math.round(r.totalCost / r.students)) : '') },
+    { key: 'cps', label: 'Cost / student', money: true, text: (r) => (r.students > 0 ? String(Math.round(r.totalCost / r.students)) : '') },
   ], []);
-  const grid = useGrid(vehicles, columns, { id: 'transport-cost', title: 'Vehicle Running Cost', pageSize: 25 });
+  const grid = useGrid(vehicles, columns, { id: 'transport-cost', title: 'Vehicle Running Cost', meta: [['Period', `${fmtDate(from)} to ${fmtDate(to)}`]], pageSize: 25 });
   return (
-    <div className="hostel-page">
+    <div className="hostel-page rpt">
       <HostelBanner tone="green" title="Vehicle Running Cost" text="Fuel and expenses per vehicle with km run (from the odometer readings), mileage, cost per km and cost per student on the vehicle now."
         art={<BusArt size={110} color="#16a34a" />}>
         <div className="hb-stats"><span><b>{rupee(fuel + exp)}</b> total</span><span><b>{rupee(fuel)}</b> fuel</span><span><b>{rupee(exp)}</b> expenses</span><span><b>{num(km)}</b> km</span></div>

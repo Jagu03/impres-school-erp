@@ -8,6 +8,7 @@ import { Flash } from '../components/alerts.jsx';
 import { useAuth } from '../auth.jsx';
 import { TypeBadge } from '../components/ui.jsx';
 import { Avatar, BLUE, Card, GRID, Legend, SERIES, STATUS, StackedBar, StatCard, fmtDate, pct, useTip } from '../components/dash.jsx';
+import { isoDate } from '../format.js';
 import TeacherDashboard from './TeacherDashboard.jsx';
 import StudentDashboard from './StudentDashboard.jsx';
 
@@ -24,6 +25,12 @@ const STAGES = [
   { key: 'secondary', label: 'Secondary', range: 'IX – X' },
   { key: 'senior', label: 'Senior Secondary', range: 'XI – XII' },
 ];
+const n = (v) => Number(v ?? 0).toLocaleString('en-IN');
+const rs = (v) => `₹${Number(v ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+/** Short money for chart axes: ₹4.2L, ₹85K. */
+const rsShort = (v) => (v >= 1e5 ? `₹${Math.round(v / 1e4) / 10}L` : v >= 1e3 ? `₹${Math.round(v / 1e3)}K` : `₹${Math.round(v)}`);
+/** One colour per school stage (categorical, fixed order). */
+const STAGE_COLOR = { pre: '#eb6834', primary: '#2a78d6', middle: '#1baf7a', secondary: '#7c3aed', senior: '#ca8a04' };
 const ROMAN = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 };
 
 /** Stage of a class from its name: "LKG", "UKG", "Pre-KG" → pre; "Class 7", "VII", "Std 10" → by number. */
@@ -84,7 +91,28 @@ function AdminDashboard() {
   ];
   const utilisation = pct(c.enrolledStudents ?? 0, c.totalCapacity ?? 0);
   const maxCap = Math.max(1, ...classWise.map((r) => Math.max(r.capacity, r.enrolled)));
-  const maxStage = Math.max(1, ...stages.map((s) => s.students));
+
+  // attendance tile: the latest day attendance was taken, against the school day before it
+  const trend = data?.attendanceTrend ?? [];
+  const last = trend.at(-1); const prev = trend.at(-2);
+  const attPct = attTotal ? pct((c.presentCount ?? 0) + 0.5 * (c.halfDayCount ?? 0), attTotal) : null;
+  const isToday = c.attendanceDate === isoDate();
+  const att = {
+    label: attPct == null ? 'Attendance' : isToday ? 'Attendance today' : `Attendance · ${fmtDate(c.attendanceDate).slice(0, 5)}`,
+    value: attPct == null ? '—' : `${attPct}%`,
+    sub: attPct == null ? 'No attendance taken yet' : `${n(c.sectionsMarked)} of ${n(c.classSections)} sections marked`,
+    change: attPct != null && last && prev ? { value: Math.round((Number(last.presentPercent) - Number(prev.presentPercent)) * 10) / 10, text: 'vs previous day' } : null,
+  };
+
+  // fee tile: the last 7 days against the 7 days before (from the Fee Dashboard figures, only with that screen)
+  const byDay = today.fees?.byDay ?? [];
+  const dayNo = (back) => Number(isoDate(new Date(Date.now() - back * 864e5)).replaceAll('-', ''));
+  const sumDays = (from, to, k = 'amount') => byDay.filter((x) => Number(x.ord) >= dayNo(from) && Number(x.ord) <= dayNo(to)).reduce((a, x) => a + Number(x[k] ?? 0), 0);
+  const fee14 = sumDays(13, 0);
+  const fee7 = today.fees ? (() => {
+    const now = sumDays(6, 0); const before = sumDays(13, 7);
+    return { now, receipts: sumDays(6, 0, 'receipts'), change: before ? { value: Math.round(((now - before) * 1000) / before) / 10, text: 'vs the 7 days before' } : null };
+  })() : null;
 
   return (
     <div className="tw:flex tw:flex-col tw:gap-5">
@@ -106,26 +134,43 @@ function AdminDashboard() {
       )}
       {!data && !error && <div className="tw:text-slate-500">Loading dashboard…</div>}
 
-      {data?.birthdays && <Birthdays rows={data.birthdays} schoolName={session.school.schoolName} />}
       {data && <>
-        {/* ---------- headline numbers ---------- */}
+        {/* ---------- headline numbers: one row of 4 on a wide screen, with the change against the period before ---------- */}
         <div className="tw:grid tw:grid-cols-2 tw:md:grid-cols-4 tw:gap-4">
-          <StatCard icon="students" color={BLUE} label="Total students" value={c.activeStudents} sub={`${c.totalStudents} ever admitted`} to={link('STUDENT_RECORD')} />
-          <StatCard icon="male" color={SERIES.boys} label="Boys" value={c.maleStudents} sub={`${pct(c.maleStudents, c.activeStudents)}% of students`} to={link('STUDENT_RECORD')} />
-          <StatCard icon="female" color={SERIES.girls} label="Girls" value={c.femaleStudents} sub={`${pct(c.femaleStudents, c.activeStudents)}% of students`} to={link('STUDENT_RECORD')} />
-          <StatCard icon="hostel" color="#7c3aed" label="Hostel students" value={c.hostelStudents ?? 0} sub={`${pct(c.hostelStudents, c.activeStudents)}% · hostellers`} to={link('HOSTEL_STUDENTS')} />
-          <StatCard icon="dayScholar" color="#0d9488" label="Day scholars" value={c.dayScholarStudents ?? 0} sub={`${pct(c.dayScholarStudents, c.activeStudents)}% · go home daily`} to={link('STUDENT_RECORD')} />
-          <StatCard icon="exit" color={STATUS.absent} label="Discontinued" value={(c.discontinuedStudents ?? 0) + (c.tcStudents ?? 0)}
-            sub={`${c.discontinuedStudents} discontinued · ${c.tcStudents} TC`} to={link('STUDENT_DISCONTINUE')} />
-          <StatCard icon="new" color={SERIES.other} label="New admissions" value={c.newAdmissions} sub={`${c.pendingApplications} applications pending`} to={link('STUDENT_ADMISSION')} />
-          <StatCard icon="staff" color="#6250d6" label="Staff" value={c.totalStaff} sub={`${c.teachingStaff} teaching · ${c.nonTeachingStaff} non-teaching`} to={link('STAFF')} />
+          <StatCard icon="students" color={BLUE} label="Total students" value={n(c.activeStudents)}
+            sub={`${n(c.maleStudents)} boys · ${n(c.femaleStudents)} girls${c.otherGenderStudents ? ` · ${n(c.otherGenderStudents)} other` : ''}`} to={link('STUDENT_RECORD')} />
+          <StatCard icon="check" color={STATUS.present} label={att.label} value={att.value} change={att.change} sub={att.sub} to={link('ATTENDANCE')} />
+          {fee7 && <StatCard icon="rupee" color="#16a34a" label="Fees collected · last 7 days" value={<><span className="dsh-full">{rs(fee7.now)}</span><span className="dsh-short">{rsShort(fee7.now)}</span></>} change={fee7.change} sub={`${n(fee7.receipts)} receipts`} to={link('FEE_DASHBOARD')} />}
+          <StatCard icon="new" color={SERIES.other} label="New admissions" value={n(c.newAdmissions)} sub={`${n(c.pendingApplications)} applications pending`} to={link('STUDENT_ADMISSION')} />
+          <StatCard icon="staff" color="#6250d6" label="Staff" value={n(c.totalStaff)} sub={`${n(c.teachingStaff)} teaching · ${n(c.nonTeachingStaff)} non-teaching`} to={link('STAFF')} />
+          <StatCard icon="hostel" color="#7c3aed" label="Hostel students" value={n(c.hostelStudents ?? 0)} sub={`${pct(c.hostelStudents, c.activeStudents)}% of students`} to={link('HOSTEL_STUDENTS')} />
+          <StatCard icon="dayScholar" color="#0d9488" label="Day scholars" value={n(c.dayScholarStudents ?? 0)} sub={`${pct(c.dayScholarStudents, c.activeStudents)}% · go home daily`} to={link('STUDENT_RECORD')} />
+          <StatCard icon="exit" color={STATUS.absent} label="Discontinued" value={n((c.discontinuedStudents ?? 0) + (c.tcStudents ?? 0))}
+            sub={`${n(c.discontinuedStudents)} discontinued · ${n(c.tcStudents)} TC`} to={link('STUDENT_DISCONTINUE')} />
+        </div>
+
+        {/* ---------- charts first: attendance trend, fee collection, students by stage ---------- */}
+        <div className="dsh-charts">
+          <Card title="Attendance trend" action={openBtn('ATTENDANCE', 'View report →')} subtitle={`Present % on the last ${data.attendanceTrend.length} school days`}>
+            <TrendChart rows={data.attendanceTrend} bind={bind} />
+          </Card>
+          {today.fees && (
+            <Card title="Fee collection" action={openBtn('FEE_DASHBOARD', 'View details →')} subtitle={`Last 14 days · ${rs(fee14)} collected`}>
+              <FeeChart rows={today.fees.byDay ?? []} bind={bind} />
+            </Card>
+          )}
+          <Card title="Students by stage" action={openBtn('STUDENT_RECORD', 'View details →')} subtitle={`${n(c.enrolledStudents)} enrolled · ${n(c.classSections)} sections · ${n(c.totalCapacity)} seats`}>
+            <StageDonut stages={stages.filter((s) => s.classes)} total={c.enrolledStudents ?? 0} bind={bind} />
+          </Card>
         </div>
 
         {/* ---------- staff, fees, hostel and transport today (components/SchoolToday.jsx) ---------- */}
         <AreaCards d={today} />
 
-        {/* ---------- to-do + events + announcements + attendance trend ---------- */}
-        <div className="tw:grid tw:grid-cols-1 tw:xl:grid-cols-2 tw:gap-5">
+        {data.birthdays && <Birthdays rows={data.birthdays} schoolName={session.school.schoolName} />}
+
+        {/* ---------- to-do + events + announcements ---------- */}
+        <div className="dsh-lists">
           {session.user.role !== 'Student' && (
             <Card title="Needs attention" subtitle="Work waiting across the school">
               <div className="tw:flex tw:flex-col tw:gap-2">
@@ -173,10 +218,6 @@ function AdminDashboard() {
           </Card>
 
           {news && <Card title="Announcements" action={openBtn('ANNOUNCEMENT')} subtitle="Showing to the school now"><NewsList rows={news} /></Card>}
-
-          <Card title="Attendance trend" action={openBtn('ATTENDANCE')} subtitle={`Present % on the last ${data.attendanceTrend.length} days attendance was taken`}>
-            <TrendChart rows={data.attendanceTrend} bind={bind} />
-          </Card>
         </div>
 
         {/* ---------- capacity + gender + attendance today ---------- */}
@@ -236,29 +277,6 @@ function AdminDashboard() {
             </> : <div className="tw:text-sm tw:text-slate-500">Attendance appears here once a class is marked.</div>}
           </Card>
         </div>
-
-        {/* ---------- stages ---------- */}
-        <Card title="Students by stage" action={openBtn('STUDENT_RECORD')} subtitle="Total students enrolled in each school stage this year">
-          <div className="tw:grid tw:gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
-            {stages.filter((s) => s.classes).map((s) => (
-              <div key={s.key} className={`tw:rounded-lg tw:border tw:p-3 ${s.classes ? 'tw:border-slate-200' : 'tw:border-dashed tw:border-slate-200 tw:opacity-60'}`}>
-                <div className="tw:text-[13px] tw:font-semibold tw:text-slate-800">{s.label}</div>
-                <div className="tw:text-xs tw:text-slate-500">{s.range}</div>
-                <div className="tw:text-2xl tw:font-bold tw:text-slate-900 tw:mt-1">{s.students}</div>
-                <div className="tw:h-1.5 tw:rounded tw:bg-slate-100 tw:mt-1 tw:overflow-hidden">
-                  <div className="tw:h-full tw:rounded" style={{ width: `${(s.students * 100) / maxStage}%`, background: BLUE }} />
-                </div>
-                <div className="tw:text-xs tw:text-slate-500 tw:mt-1.5">{s.sections} section{s.sections === 1 ? '' : 's'} · {s.capacity} seats</div>
-              </div>
-            ))}
-            <div className="tw:rounded-lg tw:p-3 dsh-all">
-              <div className="tw:text-[13px] tw:font-semibold">All stages</div>
-              <div className="tw:text-xs tw:opacity-70">Total enrolled</div>
-              <div className="tw:text-2xl tw:font-bold tw:mt-1">{c.enrolledStudents}</div>
-              <div className="tw:text-xs tw:opacity-70 tw:mt-3">{c.classSections} sections · {c.totalCapacity} seats</div>
-            </div>
-          </div>
-        </Card>
 
         {/* ---------- class-wise + top students ---------- */}
         <div className="tw:grid tw:grid-cols-1 tw:xl:grid-cols-5 tw:gap-5">
@@ -351,6 +369,66 @@ function TrendChart({ rows, bind }) {
           ))}</tbody>
         </table>
       </details>
+    </div>
+  );
+}
+
+/** Fee collection per day (only days with receipts), money axis, hover for the day's amount and receipts. */
+function FeeChart({ rows, bind }) {
+  if (!rows.length) return <div className="tw:text-sm tw:text-slate-500">No fees collected in the last 14 days.</div>;
+  const H = 150;
+  const max = Math.max(1, ...rows.map((r) => Number(r.amount)));
+  return (
+    <div className="tw:relative tw:pl-10" style={{ height: H + 24 }}>
+      {[0, 0.5, 1].map((t) => (
+        <div key={t} className="tw:absolute tw:left-10 tw:right-0" style={{ top: H - t * H, borderTop: `1px solid ${GRID}` }}>
+          <span className="tw:absolute tw:-left-10 tw:-top-2 tw:text-[10px] tw:text-slate-400 tw:w-9 tw:text-right">{rsShort(t * max)}</span>
+        </div>
+      ))}
+      <div className="tw:absolute tw:left-10 tw:right-0 tw:top-0 tw:flex tw:items-end tw:gap-2" style={{ height: H }}>
+        {rows.map((r) => (
+          <div key={r.label} className="tw:flex-1 tw:min-w-0 tw:h-full tw:flex tw:flex-col tw:justify-end tw:items-center"
+            {...bind(<><b>{r.label}</b>: {rs(r.amount)}<br />{r.receipts} receipt{Number(r.receipts) === 1 ? '' : 's'}</>)}>
+            <div className="tw:w-full tw:max-w-7 tw:rounded-t" style={{ height: `${Math.max(3, (Number(r.amount) / max) * H)}px`, background: '#16a34a' }} />
+          </div>
+        ))}
+      </div>
+      <div className="tw:absolute tw:left-10 tw:right-0 tw:flex tw:gap-2" style={{ top: H + 6 }}>
+        {rows.map((r) => <div key={r.label} className="tw:flex-1 tw:min-w-0 tw:overflow-hidden tw:text-center tw:text-[10px] tw:text-slate-500">{r.label.slice(0, 5)}</div>)}
+      </div>
+    </div>
+  );
+}
+
+/** Donut of enrolled students per stage, total in the middle, legend with count and share. */
+function StageDonut({ stages, total, bind }) {
+  const sum = stages.reduce((a, s) => a + s.students, 0);
+  if (!sum) return <div className="tw:text-sm tw:text-slate-500">No students enrolled this year yet.</div>;
+  const R = 52; const C = 2 * Math.PI * R; let at = 0;
+  return (
+    <div className="dsh-donut">
+      <svg viewBox="0 0 140 140" role="img" aria-label={`${total} students by stage`}>
+        <circle cx="70" cy="70" r={R} fill="none" stroke="#eef0f3" strokeWidth="20" />
+        {stages.filter((s) => s.students).map((s) => {
+          const len = (s.students / sum) * C;
+          const el = <circle key={s.key} cx="70" cy="70" r={R} fill="none" stroke={STAGE_COLOR[s.key]} strokeWidth="20"
+            strokeDasharray={`${Math.max(0, len - 2)} ${C}`} strokeDashoffset={-at} transform="rotate(-90 70 70)"
+            {...bind(<><b>{s.label}</b> ({s.range}): {s.students} students<br />{s.sections} section{s.sections === 1 ? '' : 's'} · {s.capacity} seats</>)} />;
+          at += len;
+          return el;
+        })}
+        <text x="70" y="68" textAnchor="middle" className="dsh-donut-n">{n(total)}</text>
+        <text x="70" y="86" textAnchor="middle" className="dsh-donut-l">students</text>
+      </svg>
+      <ul>
+        {stages.map((s) => (
+          <li key={s.key}>
+            <i style={{ background: STAGE_COLOR[s.key] }} />
+            <span><b>{s.label}</b><small>{s.range} · {s.sections} section{s.sections === 1 ? '' : 's'}</small></span>
+            <em>{n(s.students)}<small>{pct(s.students, sum)}%</small></em>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

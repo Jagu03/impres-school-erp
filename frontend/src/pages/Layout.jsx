@@ -17,9 +17,13 @@ import { AlertBell } from './HostelParentAlerts.jsx';
 import { PortalArt, myPortals, portalMenu, setPortalKey, usePortal } from '../portal.jsx';
 import { NotifyBell, ProfileMenu } from '../components/TopbarMenus.jsx';
 import HelpBot from '../components/HelpBot.jsx';
+import { TopBanner } from '../components/GbsFrame.jsx';
+import MobileNav from '../components/MobileNav.jsx';
 
-// Ask AI is hidden for now (its menu entry and top-bar button); set to true to bring it back.
-const ASK_AI_ON = false;
+// Ask AI: its screen (usage and question log for the admin) is in the menu; questions are asked from the assistant bubble
+// (components/HelpBot.jsx), so the old top-bar button stays hidden (ASK_AI_TOP_BUTTON).
+const ASK_AI_ON = true;
+const ASK_AI_TOP_BUTTON = false;
 
 /** Top-bar switch between the modules this login has screens in, and "All modules". */
 function ModuleSwitch({ portal, mine, onPick }) {
@@ -51,7 +55,7 @@ export default function Layout() {
   const [pass, setPass] = useState(false);
   const [otp, setOtp] = useState(false);
   const [askAi, setAskAi] = useState(false);
-  const canAskAi = ASK_AI_ON && session.user.role !== 'Student' && (session.menu ?? []).some((m) => m.screenCode === 'ASK_AI');
+  const canAskAi = ASK_AI_ON && ASK_AI_TOP_BUTTON && session.user.role !== 'Student' && (session.menu ?? []).some((m) => m.screenCode === 'ASK_AI');
   // hostel notices for parents: a bell in the top bar of student logins
   const hasAlerts = session.user.role === 'Student' && (session.menu ?? []).some((m) => m.screenCode === 'MY_ALERTS');
   const navigate = useNavigate();
@@ -207,6 +211,8 @@ export default function Layout() {
           </div>
           {where && <ScreenGuide key={activeCode} code={activeCode} name={where.item.screenName} />}
           <div className="spacer" />
+          <TopBanner name={profile?.schoolName} logo={profile?.logoData} />
+          <div className="spacer" />
           <ModuleSwitch portal={portal} mine={mine} onPick={pickModule} />
           {canAskAi && activeCode !== 'ASK_AI' && <button className="btn ai-top-btn" title="Ask AI about the school's data" aria-label="Ask AI" onClick={() => setAskAi(true)}>
             <span aria-hidden="true">✨</span><span className="ai-top-text">Ask AI</span>
@@ -231,13 +237,14 @@ export default function Layout() {
           <ProfileMenu session={session} portal={portal} onPassword={() => setPass(true)} onSignOut={signOut} onCustomize={() => setCustomize(true)}
             onOtp={session.user.role !== 'Student' && myOtp && (myOtp.enabled || myOtp.mode !== 'Off') ? () => setOtp(true) : null} />
         </header>
-        <main className="content" style={{ '--pg-ico': `"${SCREEN_EMOJI[activeCode] ?? ''}"` }}><AmcBanner /><Outlet /></main>
+        <main className="content" data-ico={SCREEN_EMOJI[activeCode] ? '' : undefined} style={{ '--pg-ico': SCREEN_EMOJI[activeCode] ? `"${SCREEN_EMOJI[activeCode]}"` : 'none' }}><AmcBanner /><Outlet /></main>
       </div>
       {mobileOpen && <div className="scrim" onClick={() => setMobileOpen(false)} />}
       {pass && <ChangePasswordDrawer onClose={() => setPass(false)} />}
       {otp && <OtpDrawer onClose={() => setOtp(false)} />}
       {customize && <CustomizePanel onClose={() => setCustomize(false)} />}
       {askAi && <AskAiPanel onClose={() => setAskAi(false)} />}
+      <MobileNav menuOpen={mobileOpen} onMenu={() => setMobileOpen(!mobileOpen)} onLeave={() => setMobileOpen(false)} />
       <HelpBot session={session} />
     </div>
   );

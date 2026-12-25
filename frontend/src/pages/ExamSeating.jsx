@@ -3,7 +3,6 @@ import { api, errorText } from '../api.js';
 import { Flash, confirm, saved, warn } from '../components/alerts.jsx';
 import Drawer from '../components/Drawer.jsx';
 import { DateInput } from '../components/inputs.jsx';
-import { HostelBanner } from '../components/HostelArt.jsx';
 import { GridTable, useGrid } from '../components/ui.jsx';
 import { useSchoolProfile } from '../components/schoolProfile.jsx';
 import { ExamHallArt } from '../components/StudentArt.jsx';
@@ -50,6 +49,26 @@ const PATTERNS = [
 const patternOf = (p) => PATTERNS.find((x) => x.pattern === p.pattern && (x.seats == null || x.seats === Number(p.seatsPerDesk))) ?? PATTERNS[0];
 const patternLabel = (pattern, seats) => `${patternOf({ pattern, seatsPerDesk: seats }).no} ${patternOf({ pattern, seatsPerDesk: seats }).title}${pattern !== 'Desk' ? ` · ${seats} per desk` : ''}`;
 
+/** "Class 9 - A, Class 9 - B, Class 10 - A" → "Class 9 (A–B), 10 (A)": the classes of a plan in one short line */
+function shortClasses(text) {
+  const by = new Map();
+  for (const part of String(text ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    const m = /^(.*\S)\s*-\s*(\S+)$/.exec(part);
+    const name = m ? m[1] : part;
+    by.set(name, [...(by.get(name) ?? []), ...(m ? [m[2]] : [])]);
+  }
+  let word = '';
+  return [...by].map(([name, secs]) => {
+    const run = secs.length > 1 && secs.every((s, i) => s.length === 1 && (!i || s.charCodeAt(0) === secs[i - 1].charCodeAt(0) + 1));
+    const first = /^(\D+\s)\d+$/.exec(name)?.[1] ?? '';
+    const label = first && first === word ? name.slice(first.length) : name;
+    word = first;
+    return `${label}${secs.length ? ` (${run ? `${secs[0]}–${secs.at(-1)}` : secs.join(', ')})` : ''}`;
+  }).join(', ');
+}
+const roomCount = (text) => String(text ?? '').split(',').filter((v) => v.trim()).length;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 /** The four steps of a seating plan, with the one to do now. */
 function PlanFlow({ p, seated }) {
   const now = !seated ? 1 : p.status === 'Draft' ? 2 : p.status === 'Published' ? 3 : 4;
@@ -60,7 +79,7 @@ function PlanFlow({ p, seated }) {
     ['Locked', 'Print the desk labels and room lists. On the exam day press 🔒 Lock.'],
   ];
   return (
-    <div className="es-flow card">
+    <div className="es-flow">
       <ol>{steps.map(([l], i) => <li key={l} className={i < now ? 'done' : i === now ? 'on' : ''}><span>{i < now ? '✓' : i + 1}</span><div>{l}</div></li>)}</ol>
       <p>{now >= 4 ? '🎉 All done. The seats are fixed; print the reports below.' : <>👉 <b>Next:</b> {steps[now][1]}</>}</p>
     </div>
@@ -305,57 +324,74 @@ export function ExamRoomLayout({ rights }) {
   useEffect(() => { load(); }, [load]);
   const all = rows ?? [];
   const ready = all.filter((r) => r.hasLayout);
-  const FILTERS = [['all', 'All rooms', all.length], ['ready', '✓ Ready', ready.length], ['todo', '⚠️ Not set up', all.length - ready.length],
-    ['damage', '🛠️ Has damage', ready.filter((r) => Number(r.damagedSeats) > 0 || blockedSet(r.blockedDesks).size > 0).length]];
+  const FILTERS = [['all', 'All rooms', all.length, 't-pri'], ['ready', 'Ready for exams', ready.length, 't-ok'], ['todo', 'Not set up yet', all.length - ready.length, 't-warn'],
+    ['damage', 'Rooms with damage', ready.filter((r) => Number(r.damagedSeats) > 0 || blockedSet(r.blockedDesks).size > 0).length, 't-bad']];
+  const seats = ready.reduce((a, r) => a + roomSeats(r, Number(r.seatsPerDesk)), 0);
+  const damagedSeats = ready.reduce((a, r) => a + Number(r.damagedSeats ?? 0), 0);
+  const percent = all.length ? Math.round((ready.length / all.length) * 100) : 0;
   const list = all
     .filter((r) => show === 'all' || (show === 'ready' ? r.hasLayout : show === 'todo' ? !r.hasLayout : r.hasLayout && (Number(r.damagedSeats) > 0 || blockedSet(r.blockedDesks).size > 0)))
     .filter((r) => !search || `${r.roomNo} ${r.roomName ?? ''} ${r.buildingName ?? ''} ${r.roomTypeName}`.toLowerCase().includes(search.toLowerCase()));
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="blue" title="Exam Room Layout" text="Draw each exam room once: rows of desks, seats on each desk, and any damaged seats or desks not to use. Seating Allocation seats students only on good seats."
-        art={<DeskIcon seats={2} size={86} />} />
+    <div className="hsa sf">
+      <header className="hsa-head">
+        <div>
+          <h2>Exam Room Layout</h2>
+          <p>Set the desks of each exam room once, and mark any damaged seats. Seating Allocation then uses only the good seats.</p>
+        </div>
+      </header>
       <Flash error={error} />
-      <div className="hw-tiles">
-        {[['Rooms', all.length, '#2563eb'], ['Ready for exams', ready.length, '#16a34a'], ['Exam seats', ready.reduce((a, r) => a + roomSeats(r, Number(r.seatsPerDesk)), 0), '#7c3aed'],
-          ['Damaged seats', ready.reduce((a, r) => a + Number(r.damagedSeats ?? 0), 0), '#dc2626']].map(([l, v, c]) => <div key={l} className="hw-tile static" style={{ '--c': c }}><b>{v}</b><span>{l}</span></div>)}
-      </div>
-      <div className="page-head es-filter-bar">
-        <div className="fee-tabs">{FILTERS.map(([k, l, n]) => <button key={k} type="button" className={`chip ${show === k ? 'on' : ''}`} onClick={() => setShow(k)}>{l} <small>({n})</small></button>)}</div>
-        <input className="search" placeholder="Search room…" value={search} onChange={(e) => setSearch(e.target.value)} />
+      <section className="hsa-summary">
+        <div className="hsa-progress">
+          <span><b>{ready.length} of {all.length}</b> rooms are ready</span>
+          <div className="hsa-bar" role="img" aria-label={`${percent}% of the rooms are ready`}><i style={{ width: `${percent}%` }} /></div>
+          <span>🪑 <b>{seats}</b> exam seats</span>
+          <span>🛠️ <b>{damagedSeats}</b> damaged seats</span>
+        </div>
+        <div className="hsa-cards sf-four">
+          {FILTERS.map(([k, l, n, tone]) => <button key={k} type="button" className={`hsa-card ${tone} ${show === k ? 'on' : ''}`} aria-pressed={show === k} onClick={() => setShow(show === k ? 'all' : k)}><b>{n}</b><span>{l}</span></button>)}
+        </div>
+      </section>
+      <div className="hsa-tools">
+        <input className="search" placeholder="Find a room or building…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Find a room" />
+        {(show !== 'all' || search) && <span className="muted small">Showing <b>{plural(list.length, 'room')}</b> · <button type="button" className="link-btn" onClick={() => { setShow('all'); setSearch(''); }}>Show all</button></span>}
       </div>
       {!rows ? <div className="card muted center">Loading…</div> : (
-        <div className="es-rooms">
-          {list.map((r) => {
-            const off = blockedSet(r.blockedDesks).size; const bad = Number(r.damagedSeats ?? 0);
-            return (
-              <article key={r.roomId} className={`card es-room-card ${r.hasLayout ? '' : 'todo'}`}>
-                <header>
-                  <div><b>Room {r.roomNo}</b>{r.roomName && <span className="muted small"> · {r.roomName}</span>}
-                    <div className="muted small">{[r.roomTypeName, r.buildingName, r.floorNo != null ? `Floor ${r.floorNo}` : null].filter(Boolean).join(' · ')}</div></div>
-                  {r.hasLayout ? <span className="status s-ok">✓ Ready</span> : <span className="status s-warn">Not set up</span>}
-                </header>
-                {r.hasLayout ? (
-                  <>
-                    <div className="es-mini"><RoomGrid compact room={r} seatsPerDesk={r.seatsPerDesk} seats={[]} /></div>
-                    <div className="es-room-facts">
-                      <span><DeskIcon seats={Number(r.seatsPerDesk)} size={26} /> <b>{r.deskRows}×{r.deskColumns}</b> desks, {r.seatsPerDesk} per desk</span>
-                      <span>🪑 <b>{roomSeats(r, Number(r.seatsPerDesk))}</b> seats</span>
-                    </div>
-                    {(bad > 0 || off > 0) && <div className="es-room-damage">🛠️ {[bad ? `${bad} damaged seat${bad === 1 ? '' : 's'}` : '', off ? `${off} desk${off === 1 ? '' : 's'} not used` : ''].filter(Boolean).join(' · ')}</div>}
-                  </>
-                ) : (
-                  <div className="es-room-none"><DeskIcon seats={2} size={56} /><span className="muted small">Set the desks once to use this room for exams.</span></div>
-                )}
-                <footer>
-                  {r.upcomingPlans > 0 && <span className="muted small">📅 {r.upcomingPlans} upcoming plan{r.upcomingPlans === 1 ? '' : 's'}</span>}
-                  <div className="spacer" />
-                  {rights?.canEdit && <button type="button" className={`btn small ${r.hasLayout ? '' : 'primary'}`} onClick={() => setEditing(r)}>{r.hasLayout ? '✏️ Change / mark damage' : '+ Set up desks'}</button>}
-                </footer>
-              </article>
-            );
-          })}
-          {!list.length && <p className="muted">No rooms here. {all.length ? 'Try another filter.' : 'Add rooms in Room Master first.'}</p>}
-        </div>
+        <>
+          {[['Ready for exams', list.filter((r) => r.hasLayout)], ['Not set up yet', list.filter((r) => !r.hasLayout)]].map(([title, some]) => some.length > 0 && (
+            <section key={title} className="sf-block">
+              <h3>{title} <span>{some.length}</span></h3>
+              <div className="sf-rooms">
+                {some.map((r) => {
+                  const off = blockedSet(r.blockedDesks).size; const bad = Number(r.damagedSeats ?? 0);
+                  return (
+                    <article key={r.roomId} className="sf-room">
+                      <header>
+                        <div className="hsa-room-name"><b>Room {r.roomNo}</b><span>{[r.roomName, r.roomTypeName !== r.roomName ? r.roomTypeName : null, r.buildingName, r.floorNo != null ? `Floor ${r.floorNo}` : null].filter(Boolean).join(' · ')}</span></div>
+                        {r.hasLayout && <span className="sf-seats"><b>{roomSeats(r, Number(r.seatsPerDesk))}</b> seats</span>}
+                      </header>
+                      {r.hasLayout && (
+                        <>
+                          <div className="es-mini"><RoomGrid compact room={r} seatsPerDesk={r.seatsPerDesk} seats={[]} /></div>
+                          <div className="sf-room-line">{r.deskRows} rows × {r.deskColumns} desks, {r.seatsPerDesk} per desk</div>
+                          {(bad > 0 || off > 0) && <div className="sf-room-line bad">🛠️ {[bad ? plural(bad, 'damaged seat') : '', off ? `${plural(off, 'desk')} not used` : ''].filter(Boolean).join(' · ')}</div>}
+                        </>
+                      )}
+                      {(r.upcomingPlans > 0 || rights?.canEdit) && (
+                        <footer>
+                          {r.upcomingPlans > 0 && <span className="muted small">📅 {plural(r.upcomingPlans, 'coming exam')}</span>}
+                          <div className="spacer" />
+                          {rights?.canEdit && <button type="button" className={`btn small ${r.hasLayout ? '' : 'primary'}`} aria-label={`${r.hasLayout ? 'Change' : 'Set up'} room ${r.roomNo}`} onClick={() => setEditing(r)}>{r.hasLayout ? '✏️ Change / mark damage' : '+ Set up desks'}</button>}
+                        </footer>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+          {!list.length && <div className="card muted center">No rooms here. {all.length ? 'Try another filter.' : 'Add rooms in Room Master first.'}</div>}
+        </>
       )}
       {editing && <LayoutDrawer room={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); load(); }} />}
     </div>
@@ -703,67 +739,79 @@ function PlanView({ id, rights, lookups, rooms, onBack, onChanged, onOpen }) {
   }
 
   return (
-    <div className="hostel-page es-plan">
-      <div className="es-plan-head card">
-        <button type="button" className="btn small ghost" onClick={onBack}>← All plans</button>
-        <div className="es-plan-title">
-          <h2>{p.planName}</h2>
-          <div className="es-plan-meta">
+    <div className="hsa sf es-plan">
+      <button type="button" className="link-btn sf-back" onClick={onBack}>← All seating plans</button>
+      <header className="hsa-head">
+        <div>
+          <h2>{p.planName} {statusChip(p.status)}</h2>
+          <div className="sf-facts">
             <span>📅 {fmtDate(p.examDate)} · {p.examSession}</span>{p.testName && <span>📝 {p.testName}</span>}
-            <span>🪑 {patternLabel(p.pattern, Number(p.seatsPerDesk))}</span>{statusChip(p.status)}
+            <span>🪑 {patternLabel(p.pattern, Number(p.seatsPerDesk))}</span>
+            {p.classes && <span title={p.classes}>👥 {shortClasses(p.classes)}</span>}
           </div>
-          {p.classes && <div className="muted small">Classes: {p.classes}</div>}
         </div>
         <div className="es-plan-acts">
           {p.status === 'Draft' && rights?.canEdit && <button type="button" className="btn" disabled={busy} onClick={() => setEditing(true)}>✏️ Change plan</button>}
           {!locked && rights?.canEdit && <button type="button" className={`btn ${d.seats.length ? '' : 'primary'}`} disabled={busy} onClick={generate}>⚙️ {d.seats.length ? 'Generate again' : 'Generate seats'}</button>}
-          {p.status === 'Draft' && rights?.canEdit && <button type="button" className="btn primary" disabled={busy || !d.seats.length} onClick={() => status('Publish', 'Students will see their room, desk and seat in My Exam Seat.')}>📢 Publish</button>}
-          {p.status === 'Published' && rights?.canEdit && <button type="button" className="btn" disabled={busy} onClick={() => status('Unpublish', 'Students will no longer see these seats.')}>↩️ Unpublish</button>}
-          {p.status === 'Published' && rights?.canEdit && <button type="button" className="btn primary" disabled={busy} onClick={() => status('Lock', 'After locking nobody can change the seats (only someone with Delete right can unlock).')}>🔒 Lock</button>}
-          {locked && rights?.canDelete && <button type="button" className="btn" disabled={busy} onClick={() => status('Unlock', 'The seats can then be changed again.')}>🔓 Unlock</button>}
           {rights?.canAdd && <button type="button" className="btn" disabled={busy} onClick={() => setCopying(true)}>📋 Copy to another day</button>}
           {!locked && rights?.canDelete && <button type="button" className="btn danger-text" disabled={busy} onClick={remove}>🗑️ Delete</button>}
+          {p.status === 'Published' && rights?.canEdit && <button type="button" className="btn" disabled={busy} onClick={() => status('Unpublish', 'Students will no longer see these seats.')}>↩️ Unpublish</button>}
+          {locked && rights?.canDelete && <button type="button" className="btn" disabled={busy} onClick={() => status('Unlock', 'The seats can then be changed again.')}>🔓 Unlock</button>}
+          {p.status === 'Draft' && rights?.canEdit && <button type="button" className="btn primary" disabled={busy || !d.seats.length} onClick={() => status('Publish', 'Students will see their room, desk and seat in My Exam Seat.')}>📢 Publish</button>}
+          {p.status === 'Published' && rights?.canEdit && <button type="button" className="btn primary" disabled={busy} onClick={() => status('Lock', 'After locking nobody can change the seats (only someone with Delete right can unlock).')}>🔒 Lock</button>}
         </div>
-      </div>
+      </header>
       <Flash error={error} />
-      <PlanFlow p={p} seated={d.seats.length} />
       {notes.map((n) => <p key={n} className="fee-warn small">⚠️ {n}</p>)}
       {d.busy?.length > 0 && <p className="fee-warn small">⚠️ {d.busy.length} student(s) are already seated by another plan of this session and are left out: {d.busy.slice(0, 5).map((b) => `${b.studentName} (${b.busyPlan})`).join(', ')}{d.busy.length > 5 ? '…' : ''}</p>}
 
-      <div className="hw-tiles">
-        {[['Students', d.students, '#2563eb'], ['Seated', d.seats.length, '#16a34a'], ['Seats in the rooms', capacity, '#7c3aed'], ['Rooms', d.rooms.length, '#0891b2'],
-          ['Same standard next to each other', clashes.size, clashes.size ? '#dc2626' : '#64748b']].map(([l, v, c]) => <div key={l} className="hw-tile" style={{ '--c': c }}><b>{v}</b><span>{l}</span></div>)}
-      </div>
+      <section className="hsa-summary">
+        <PlanFlow p={p} seated={d.seats.length} />
+        <div className="hsa-progress sf-seated">
+          <span><b>{d.seats.length} of {d.students}</b> students seated</span>
+          <div className="hsa-bar" role="img" aria-label={`${d.seats.length} of ${d.students} students seated`}><i style={{ width: `${d.students ? Math.min(100, Math.round((d.seats.length / d.students) * 100)) : 0}%` }} /></div>
+          <span>🚪 <b>{d.rooms.length}</b> {d.rooms.length === 1 ? 'room' : 'rooms'}</span>
+          <span>🪑 <b>{capacity}</b> seats in the rooms</span>
+          <span className={clashes.size ? 'sf-over' : ''}>{clashes.size ? '⚠️' : '✅'} <b>{clashes.size}</b> same standard next to each other</span>
+        </div>
+      </section>
 
       {!d.seats.length ? (
         <div className="card es-empty"><div>🪑</div><b>No seats yet</b><span className="muted small">{rights?.canEdit ? 'Press ⚙️ Generate seats to seat every student with the chosen pattern.' : 'The exam office has not seated the students yet.'}</span></div>
       ) : (
         <>
-          <PrintButtons d={d} letterhead={letterhead} />
-          <div className="es-roombar">
-            {d.rooms.map((r) => (
-              <button key={r.roomId} type="button" className={`es-roomtab ${r.roomId === room?.roomId ? 'on' : ''}`} onClick={() => setRoomId(r.roomId)}>
-                <b>Room {r.roomNo}</b><small>{r.seated} / {roomSeats(r, Number(p.seatsPerDesk))} seated</small>
-              </button>
-            ))}
-            <div className="spacer" />
-            <input className="search" placeholder="Find a student or roll no…" value={find} onChange={(e) => setFind(e.target.value)} />
-          </div>
-          {find && !found && <p className="muted small">No seated student matches “{find}”.</p>}
-          {found && <p className="es-found">📍 <b>{found.studentName}</b> ({rollLabel(found)}) sits in <b>Room {found.roomNo}</b>, desk <b>{found.deskNo}</b>, <b>{found.seatPosition}</b> seat.</p>}
-          <section className="card es-room-card-big">
-            <header className="es-room-head">
-              <div><h3>Room {room?.roomNo}{room?.roomName ? ` · ${room.roomName}` : ''}</h3>
-                <span className="muted small">{inRoom.length} students{room?.invigilatorName ? ` · Invigilator: ${room.invigilatorName}` : ''}</span></div>
-              <div className="es-view-toggle fee-tabs small">
-                {[[false, '🔍 Large view'], [true, '▦ Compact view']].map(([v, l]) => <button key={l} type="button" className={`chip ${compact === v ? 'on' : ''}`} onClick={() => setCompact(v)}>{l}</button>)}
-              </div>
-            </header>
-            <div className="es-legend">{legend.map((s) => <span key={s.classSectionName} style={{ '--gc': gColor(s.groupOrder) }}><i />{s.classSectionName} ({inRoom.filter((x) => x.classSectionName === s.classSectionName).length})</span>)}</div>
-            <RoomLegend>{clashes.size > 0 && <span className="es-legend-clash"><i />same class side by side</span>}</RoomLegend>
-            {canMove && <p className="muted small es-movehelp">{picked ? <>Moving <b>{picked.studentName}</b> ({rollLabel(picked)}): tap an empty seat to move, or a student to swap. <button type="button" className="link-btn" onClick={() => setPicked(null)}>Cancel</button></>
-              : '✋ To change a seat: tap a student, then tap the new seat (an empty one, or another student to swap).'}</p>}
-            {room && <RoomGrid room={room} seatsPerDesk={p.seatsPerDesk} seats={inRoom} clashes={clashes} selectedId={picked?.studentId} highlightId={found?.studentId} onSeat={onSeat} editable={canMove} compact={compact} />}
+          <section className="sf-block">
+            <h3>Rooms <span>{d.rooms.length}</span></h3>
+            <div className="hsa-tools">
+              <input className="search" placeholder="Find a student or roll no…" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find a student" />
+              {find && !found && <span className="muted small">No seated student matches “{find}”.</span>}
+              {found && <span className="es-found">📍 <b>{found.studentName}</b> ({rollLabel(found)}) sits in <b>Room {found.roomNo}</b>, desk <b>{found.deskNo}</b>, <b>{found.seatPosition}</b> seat.</span>}
+            </div>
+            <div className="sf-tabs" role="group" aria-label="Rooms">
+              {d.rooms.map((r) => (
+                <button key={r.roomId} type="button" className={r.roomId === room?.roomId ? 'on' : ''} aria-pressed={r.roomId === room?.roomId} onClick={() => setRoomId(r.roomId)}>
+                  <b>Room {r.roomNo}</b><small>{r.seated} of {roomSeats(r, Number(p.seatsPerDesk))} seats</small>
+                </button>
+              ))}
+            </div>
+            <div className="hsa-summary sf-roomview">
+              <header className="es-room-head">
+                <div><h3>Room {room?.roomNo}{room?.roomName ? ` · ${room.roomName}` : ''}</h3>
+                  <span className="muted small">{plural(inRoom.length, 'student')}{room?.invigilatorName ? ` · 👤 Invigilator: ${room.invigilatorName}` : ''}</span></div>
+                <div className="segmented" role="group" aria-label="Size of the room picture">
+                  {[[false, 'Large'], [true, 'Compact']].map(([v, l]) => <button key={l} type="button" className={compact === v ? 'on' : ''} aria-pressed={compact === v} onClick={() => setCompact(v)}>{l}</button>)}
+                </div>
+              </header>
+              {canMove && <p className={`sf-tip ${picked ? 'on' : ''}`}>{picked ? <>Moving <b>{picked.studentName}</b> ({rollLabel(picked)}): tap an empty seat to move, or a student to swap. <button type="button" className="link-btn" onClick={() => setPicked(null)}>Cancel</button></>
+                : '✋ To change a seat, tap a student and then the new seat.'}</p>}
+              {room && <RoomGrid room={room} seatsPerDesk={p.seatsPerDesk} seats={inRoom} clashes={clashes} selectedId={picked?.studentId} highlightId={found?.studentId} onSeat={onSeat} editable={canMove} compact={compact} />}
+              <div className="es-legend sf-legend">{legend.map((s) => [s, inRoom.filter((x) => x.classSectionName === s.classSectionName).length]).filter(([, n]) => n > 0).map(([s, n]) => <span key={s.classSectionName} style={{ '--gc': gColor(s.groupOrder) }}><i />{s.classSectionName} ({n})</span>)}</div>
+              <RoomLegend>{clashes.size > 0 && <span className="es-legend-clash"><i />same class side by side</span>}</RoomLegend>
+            </div>
+          </section>
+          <section className="sf-block">
+            <h3>Print</h3>
+            <PrintButtons d={d} letterhead={letterhead} />
           </section>
         </>
       )}
@@ -801,42 +849,43 @@ export function SeatingAllocation({ rights }) {
   const withLayout = rooms.filter((r) => r.hasLayout).length;
   const byDate = (plans ?? []).slice().sort((a, b) => day(a.examDate).localeCompare(day(b.examDate))).reduce((a, p) => { const k = day(p.examDate); (a[k] ??= []).push(p); return a; }, {});
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="purple" title="Seating Allocation" text="Seat students of different classes together in the exam rooms, desk by desk, with the pattern you choose. Publish it so students see their seat, then print the desk labels and room charts."
-        art={<span className="tc-pump" aria-hidden="true">🪑</span>}>
+    <div className="hsa sf">
+      <header className="hsa-head">
+        <div>
+          <h2>Seating Allocation</h2>
+          <p>Decide who sits where in each exam. Open a plan to check the rooms, move a student, publish it or print it.</p>
+        </div>
         {rights?.canAdd && <button type="button" className="btn primary" disabled={!withLayout} onClick={() => setAdding(true)}>+ New seating plan</button>}
-      </HostelBanner>
+      </header>
       <Flash error={error} />
       {notes.map((n) => <p key={n} className="fee-warn small">⚠️ {n}</p>)}
       {!withLayout && rooms.length > 0 && <p className="fee-warn">⚠️ No room has a desk layout yet. Set the desks in <b>Exam Room Layout</b> first.</p>}
-      <div className="es-howto">
-        <b>How to make a seating plan</b>
-        <ol>
-          <li><span>1</span><div>Set the desks of each room once, in <b>Exam Room Layout</b>{withLayout ? ` (${withLayout} room${withLayout === 1 ? '' : 's'} ready ✓)` : ''}.</div></li>
-          <li><span>2</span><div>Press <b>+ New seating plan</b> and answer 5 short questions.</div></li>
-          <li><span>3</span><div>Check the rooms, move anyone you like, press <b>📢 Publish</b>.</div></li>
-          <li><span>4</span><div>Print the desk labels and room lists.</div></li>
+      <section className="hsa-summary">
+        <ol className="sf-steps">
+          {[['Set up the rooms', `Exam Room Layout${withLayout ? ` · ${withLayout} ready ✓` : ''}`], ['Make a plan', '5 short questions'], ['Check and publish', 'Students then see their seat'], ['Print', 'Desk labels and room lists']]
+            .map(([t, s], i) => <li key={t}><b>{i + 1}</b><span>{t}<small>{s}</small></span></li>)}
         </ol>
-      </div>
-      <div className="page-head tc-range">
-        <label className="hostel-filter">From<DateInput value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-        <label className="hostel-filter">To<DateInput value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+      </section>
+      <div className="hsa-tools sf-dates">
+        <label>From<DateInput value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+        <label>To<DateInput value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+        {plans && <span className="muted small">{plural(plans.length, 'seating plan')}</span>}
       </div>
       {!plans ? <div className="card muted center">Loading…</div> : !plans.length ? (
-        <div className="card es-empty"><div>🗓️</div><b>No seating plans in these dates</b><span className="muted small">Press “+ New seating plan” to seat the students for an exam.</span></div>
+        <div className="card es-empty"><div>🗓️</div><b>No seating plans in these dates</b><span className="muted small">{rights?.canAdd ? 'Press “+ New seating plan” to seat the students for an exam.' : 'Choose other dates to see more.'}</span></div>
       ) : Object.entries(byDate).map(([date, list]) => (
-        <section key={date} className="es-day">
-          <h3>{fmtDate(date)} <span className="muted small">{new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' })}</span></h3>
-          <div className="es-plans">
-            {list.map((p) => (
-              <button key={p.seatingPlanId} type="button" className={`card es-plan-card ${p.status.toLowerCase()}`} onClick={() => setOpen(p.seatingPlanId)}>
-                <header><span className="es-session">{SESSION_SHORT[p.examSession]}</span><b>{p.planName}</b>{statusChip(p.status)}</header>
-                <span className="muted small">{p.testName ?? 'Not linked to a test'} · {patternLabel(p.pattern, Number(p.seatsPerDesk))}</span>
-                <span className="small">{p.classes}</span>
-                <footer><span>🪑 <b>{p.seated}</b> seated</span><span>🚪 Rooms {p.roomNos}</span><span className="es-open">Open ›</span></footer>
-              </button>
-            ))}
-          </div>
+        <section key={date} className="hsa-room sf-day">
+          <header><div className="hsa-room-name"><b>📅 {fmtDate(date)}</b><span>{new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' })}</span></div><span className="hsa-room-n">{plural(list.length, 'plan')}</span></header>
+          {list.map((p) => (
+            <button key={p.seatingPlanId} type="button" className="sf-planrow" onClick={() => setOpen(p.seatingPlanId)}>
+              <span className="es-session" title={p.examSession}>{SESSION_SHORT[p.examSession]}</span>
+              <span className="sf-plan-name"><b>{p.planName}</b><small title={p.classes}>{shortClasses(p.classes)}</small><small>{p.testName ?? 'Not linked to a test'} · {patternLabel(p.pattern, Number(p.seatsPerDesk))}</small></span>
+              <span className="sf-plan-n"><b>{p.seated}</b><small>students seated</small></span>
+              <span className="sf-plan-n" title={`Rooms ${p.roomNos ?? '—'}`}><b>{roomCount(p.roomNos)}</b><small>rooms</small></span>
+              {statusChip(p.status)}
+              <span className="sf-open">Open ›</span>
+            </button>
+          ))}
         </section>
       ))}
       {adding && <PlanDrawer lookups={lookups} rooms={rooms} onClose={() => setAdding(false)}
@@ -884,74 +933,89 @@ export function SeatingReports() {
   const plan = d?.plan;
   const grid = useGrid(rows, columns, { search, id: 'exam-seating-report', title: plan ? `Seating ${plan.planName} ${fmtDate(plan.examDate)} ${plan.examSession}` : 'Seating', pageSize: 50 });
   const S = Number(plan?.seatsPerDesk ?? 1);
+  const planAt = (plans ?? []).findIndex((p) => String(p.seatingPlanId) === String(planId));
   return (
-    <div className="hostel-page">
-      <HostelBanner tone="green" title="Seating Reports" text="Choose a seating plan, then print the room-wise list, door charts, desk roll-number labels or the class-wise list, or export every seat to Excel."
-        art={<span className="tc-pump" aria-hidden="true">🖨️</span>} />
+    <div className="hsa sf">
+      <header className="hsa-head">
+        <div>
+          <h2>Seating Reports</h2>
+          <p>Choose a seating plan, then print what you need or find a student's seat.</p>
+        </div>
+      </header>
       <Flash error={error} />
 
-      <section className="card es-rep-pick">
-        <div className="es-rep-pick-head">
-          <h3>1 · Choose the seating plan</h3>
-          <div className="tc-range es-rep-dates">
-            <label className="hostel-filter">From<DateInput value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
-            <label className="hostel-filter">To<DateInput value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+      <section className="hsa-summary">
+        <div className="sf-pick">
+          <label>From<DateInput value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+          <label>To<DateInput value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+          <div className="sf-pick-main">
+            <label htmlFor="plan-pick">Seating plan</label>
+            <div>
+              <button type="button" className="btn" disabled={planAt <= 0} onClick={() => setPlanId(String(plans[planAt - 1].seatingPlanId))} aria-label="Previous plan" title="Previous plan">‹</button>
+              <select id="plan-pick" value={planId} onChange={(e) => setPlanId(e.target.value)} disabled={!plans?.length}>
+                {!planId && <option value="">{!plans ? 'Loading…' : plans.length ? '— Choose a seating plan —' : 'No seating plans in these dates'}</option>}
+                {(plans ?? []).map((p) => <option key={p.seatingPlanId} value={p.seatingPlanId}>{fmtDate(p.examDate)} · {p.examSession} · {p.planName} · {p.seated} seated · {p.status}</option>)}
+              </select>
+              <button type="button" className="btn" disabled={!plans?.length || planAt >= plans.length - 1} onClick={() => setPlanId(String(plans[planAt + 1].seatingPlanId))} aria-label="Next plan" title="Next plan">›</button>
+            </div>
           </div>
         </div>
-        {!plans ? <p className="muted">Loading…</p> : !plans.length ? <p className="muted">No seating plans in these dates. Make one in Seating Allocation.</p> : (
-          <div className="es-rep-plans">
-            {plans.map((p) => (
-              <button key={p.seatingPlanId} type="button" className={`es-rep-plan ${String(planId) === String(p.seatingPlanId) ? 'on' : ''} ${p.status.toLowerCase()}`}
-                onClick={() => setPlanId(String(p.seatingPlanId))} aria-pressed={String(planId) === String(p.seatingPlanId)}>
-                <span className="es-rep-date"><b>{fmtDate(p.examDate).slice(0, 5)}</b><small>{SESSION_SHORT[p.examSession]}</small></span>
-                <span className="es-rep-info"><b>{p.planName}</b><small>{p.seated} seated · Rooms {p.roomNos ?? '—'}</small></span>
-                {statusChip(p.status)}
-              </button>
-            ))}
+        {plans && !plans.length && <p className="muted sf-none">No seating plans in these dates. Make one in Seating Allocation.</p>}
+        {planId && !d && !error && <p className="muted sf-none">Loading…</p>}
+        {d && (
+          <div className="sf-now">
+            <div className="sf-now-title">
+              <h3>{plan.planName} {statusChip(plan.status)}</h3>
+              <div className="sf-facts">
+                <span>📅 {fmtDate(plan.examDate)} · {plan.examSession}</span>{plan.testName && <span>📝 {plan.testName}</span>}
+                <span>🪑 {patternLabel(plan.pattern, S)}</span>
+                {plan.classes && <span title={plan.classes}>👥 {shortClasses(plan.classes)}</span>}
+              </div>
+            </div>
+            <div className="sf-nums">
+              {[['students seated', d.seats.length], ['rooms', d.rooms.length], ['classes', new Set(d.seats.map((s) => s.classSectionName)).size]]
+                .map(([l, v]) => <div key={l}><b>{v}</b><span>{l}</span></div>)}
+            </div>
           </div>
         )}
       </section>
 
       {d && (
         <>
-          <section className="card es-rep-plan-sum">
-            <div>
-              <h3>{plan.planName}</h3>
-              <div className="es-plan-meta"><span>📅 {fmtDate(plan.examDate)} · {plan.examSession}</span>{plan.testName && <span>📝 {plan.testName}</span>}
-                <span>🪑 {patternLabel(plan.pattern, S)}</span>{statusChip(plan.status)}</div>
-              {plan.classes && <div className="muted small">Classes: {plan.classes}</div>}
-            </div>
-            <div className="es-rep-nums">
-              {[['Seated', d.seats.length, '#16a34a'], ['Rooms', d.rooms.length, '#2563eb'], ['Classes', new Set(d.seats.map((s) => s.classSectionName)).size, '#7c3aed']]
-                .map(([l, v, c]) => <div key={l} style={{ '--c': c }}><b>{v}</b><span>{l}</span></div>)}
-            </div>
-          </section>
           {plan.status === 'Draft' && <p className="fee-warn small">✏️ This plan is still a draft: seats may change before it is published.</p>}
 
-          <h3 className="es-rep-h">2 · Print</h3>
-          <PrintButtons d={d} letterhead={letterhead} />
+          <section className="sf-block">
+            <h3>Print</h3>
+            <PrintButtons d={d} letterhead={letterhead} />
+          </section>
 
-          <h3 className="es-rep-h">3 · Rooms <span className="muted small">tap a room to list only its students</span></h3>
-          <div className="es-room-sum">
-            {d.rooms.map((r) => {
-              const rs = d.seats.filter((s) => s.roomId === r.roomId);
-              const by = Object.entries(rs.reduce((a, s) => { a[s.classSectionName] = [(a[s.classSectionName]?.[0] ?? 0) + 1, s.groupOrder]; return a; }, {}));
-              const on = String(roomId) === String(r.roomId);
-              return (
-                <button key={r.roomId} type="button" className={`card es-room-sum-card ${on ? 'on' : ''}`} onClick={() => setRoomId(on ? '' : r.roomId)} aria-pressed={on}>
-                  <div className="es-room-sum-head"><b>Room {r.roomNo}</b><span className="muted small">{rs.length} / {roomSeats(r, S)} seats</span></div>
-                  {r.invigilatorName && <span className="muted small">👤 {r.invigilatorName}</span>}
-                  <div className="es-mini"><RoomGrid compact room={r} seatsPerDesk={S} seats={rs} /></div>
-                  <div className="es-legend">{by.map(([k, [n, g]]) => <span key={k} style={{ '--gc': gColor(g) }}><i />{k}: {n}</span>)}</div>
-                </button>
-              );
-            })}
-          </div>
+          <section className="sf-block">
+            <h3>Rooms <span>{d.rooms.length}</span><small>Tap a room to list only its students.</small></h3>
+            <div className="sf-rooms">
+              {d.rooms.map((r) => {
+                const rs = d.seats.filter((s) => s.roomId === r.roomId);
+                const by = Object.entries(rs.reduce((a, s) => { a[s.classSectionName] = [(a[s.classSectionName]?.[0] ?? 0) + 1, s.groupOrder]; return a; }, {}));
+                const on = String(roomId) === String(r.roomId);
+                return (
+                  <button key={r.roomId} type="button" className={`sf-room ${on ? 'on' : ''}`} onClick={() => setRoomId(on ? '' : r.roomId)} aria-pressed={on}>
+                    <span className="sf-room-top"><b>Room {r.roomNo}</b><span className="sf-seats"><b>{rs.length}</b> of {roomSeats(r, S)} seats</span></span>
+                    {r.invigilatorName && <span className="muted small">👤 {r.invigilatorName}</span>}
+                    <div className="es-mini"><RoomGrid compact room={r} seatsPerDesk={S} seats={rs} /></div>
+                    <div className="es-legend">{by.map(([k, [n, g]]) => <span key={k} style={{ '--gc': gColor(g) }}><i />{k}: {n}</span>)}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
 
-          <h3 className="es-rep-h">4 · Every seat</h3>
-          <div className="page-head"><input className="search" placeholder="Search name, roll no…" value={search} onChange={(e) => setSearch(e.target.value)} />
-            {roomId && <button type="button" className="btn small" onClick={() => setRoomId('')}>✕ Show all rooms</button>}</div>
-          <GridTable grid={grid} rowKey={(s) => s.seatAllocationId} total={rows.length} empty="No seats in this plan yet." />
+          <section className="sf-block">
+            <h3>{roomId ? `Students in Room ${d.rooms.find((r) => String(r.roomId) === String(roomId))?.roomNo ?? ''}` : 'All students'} <span>{rows.length}</span></h3>
+            <div className="hsa-tools">
+              <input className="search" placeholder="Search name, roll no…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search students" />
+              {roomId && <button type="button" className="btn small" onClick={() => setRoomId('')}>✕ Show all rooms</button>}
+            </div>
+            <GridTable grid={grid} rowKey={(s) => s.seatAllocationId} total={rows.length} empty="No seats in this plan yet." />
+          </section>
         </>
       )}
     </div>

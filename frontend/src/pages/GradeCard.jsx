@@ -169,15 +169,18 @@ export default function GradeCard() {
     <div>
       <div className="page-head no-print">
         <h2>Grade Card</h2>
-        <select value={testId} onChange={(e) => setTestId(e.target.value)}>
+      </div>
+      <p className="muted small no-print">{isStudent ? 'Your marks, grade and result for each test.' : 'Pick a test and a class to see and print the grade cards.'}</p>
+      <div className="page-head no-print">
+        <label className="hostel-filter">Test<select value={testId} onChange={(e) => setTestId(e.target.value)}>
           {tests.length === 0 && <option value="">No tests yet</option>}
           {tests.map((t) => <option key={t.testId} value={t.testId}>{t.testDisplayName}</option>)}
-        </select>
+        </select></label>
         {!isStudent && (
-          <select value={csa} onChange={(e) => setCsa(e.target.value)}>
+          <label className="hostel-filter">Class<select value={csa} onChange={(e) => setCsa(e.target.value)}>
             <option value="">— Class-section —</option>
             {(lookups['class-sections'] ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
+          </select></label>
         )}
         <div className="spacer" />
         {!isStudent && cards.length > 0 && <button className="btn" onClick={() => setOpen(open === 'all' ? null : 'all')}>{open === 'all' ? 'Hide cards' : 'Show all cards'}</button>}
@@ -187,9 +190,9 @@ export default function GradeCard() {
       {!isStudent && profile && !profile.logoData && rights('SCHOOL_PROFILE') && (
         <div className="alert info no-print">Add your school logo and address in <Link to="/app/school_profile">School Profile &amp; Logo</Link> — they print on every grade card.</div>
       )}
-      {!isStudent && !csa && <p className="muted small no-print">Pick a test and a class-section.</p>}
+      {!isStudent && !csa && <div className="card mp-empty no-print"><div className="mp-empty-ico" aria-hidden="true">🎓</div><b>Pick a class to start</b><span className="muted small">Every student's marks, rank and result show here, with a card to print for each one.</span></div>}
       {testId && (isStudent || csa) && rows.length === 0 && !error && (
-        <p className="muted small">No marks for this test yet{isStudent ? '' : ' in this class-section'}.</p>
+        <div className="card mp-empty"><div className="mp-empty-ico" aria-hidden="true">📑</div><b>No marks for this test yet{isStudent ? '' : ' in this class'}</b></div>
       )}
 
       {!isStudent && cards.length > 0 && (

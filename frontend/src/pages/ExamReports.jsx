@@ -301,9 +301,9 @@ export default function ExamReports() {
   }
 
   return (
-    <div className="xr">
-      <div className="page-head no-print"><h2>📑 Exam Reports</h2><div className="spacer" />
-        <span className="muted small">The same marks as the Grade Card: re-tests, absent and previous-school marks included.</span></div>
+    <div className="xr rpt">
+      <div className="page-head no-print"><h2>Exam Reports</h2></div>
+      <p className="muted small no-print">Pick a report, the exam and the class. The marks are the same as on the Grade Card.</p>
       <div className="xr-kinds no-print">
         {REPORTS.map(([k, ico, label, text]) => (
           <button key={k} type="button" className={`xr-kind ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)} aria-pressed={kind === k}>

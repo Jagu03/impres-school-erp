@@ -1076,11 +1076,13 @@ export function HostelReports() {
     api.get(`/hostel-ops/reports/${type}`, { params: range }).then((r) => setRows(r.data)).catch((e) => { setError(errorText(e)); setRows([]); });
   }, [type, range]);
   const [title, cols] = REPORTS[type] ?? REPORTS.occupancy;
-  const columns = useMemo(() => cols.map(([label, text], i) => ({ key: `c${i}`, label, text: (r) => { const v = text(r); return v == null ? '' : String(v); }, filter: ['Hostel', 'Status', 'Room type', 'Category', 'Role', 'Purpose', 'Relationship'].includes(label) ? 'select' : 'text' })), [cols]);
-  const grid = useGrid(rows ?? [], columns, { search, id: `hostel-report-${type}`, title: `Hostel report: ${title}`, pageSize: 25 });
+  const columns = useMemo(() => cols.map(([label, text], i) => ({ key: `c${i}`, label, sum: ['Beds', 'Occupied', 'Free'].includes(label), text: (r) => { const v = text(r); return v == null ? '' : String(v); }, filter: ['Hostel', 'Status', 'Room type', 'Category', 'Role', 'Purpose', 'Relationship'].includes(label) ? 'select' : 'text' })), [cols]);
+  const grid = useGrid(rows ?? [], columns, { search, id: `hostel-report-${type}`, title: `Hostel report: ${title}`,
+    meta: [type === 'occupancy' ? ['As on', fmtDate(isoDate())] : ['Period', `${fmtDate(range.from)} to ${fmtDate(range.to)}`]], pageSize: 25 });
   return (
-    <div className="hostel-page">
-      <div className="page-head">
+    <div className="hostel-page rpt">
+      <HostelBanner tone="violet" title="Hostel Reports" text="Pick a report and the dates. Use Excel, Word or PDF above the table to print or share it." />
+      <div className="rpt-tabs">
         <Chips values={[['overview', 'Charts overview'], ...Object.entries(REPORTS).map(([k, [t]]) => [k, t])]} value={type} onChange={setType} />
       </div>
       <div className="page-head">
@@ -1088,8 +1090,7 @@ export function HostelReports() {
           <label className="hostel-filter">From <DateInput value={range.from} max={range.to} onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>
           <label className="hostel-filter">To <DateInput value={range.to} min={range.from} onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
         </>}
-        {type !== 'overview' && <><input className="search" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <span className="muted small">Use Excel / PDF above the table to export.</span></>}
+        {type !== 'overview' && <><input className="search" placeholder="Search…" value={search} onChange={(e) => setSearch(e.target.value)} /></>}
       </div>
       {type === 'overview' ? <ReportOverview range={range} /> : <>
       <Flash error={error} />

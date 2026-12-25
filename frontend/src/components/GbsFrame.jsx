@@ -97,6 +97,21 @@ function Shelf() {
   );
 }
 
+/** Banner in the middle of the app's top bar: crest (or the school's own logo), school name, "School Management System", seal. */
+export function TopBanner({ name, logo }) {
+  if (!name) return null;
+  return (
+    <div className="tb-banner" aria-label={name}>
+      {logo ? <img className="tb-banner-logo" src={logo} alt="" /> : <Crest />}
+      <div className="tb-banner-name">
+        <b title={name}>{name}</b>
+        <span><i aria-hidden="true" />School Management System<i aria-hidden="true" /></span>
+      </div>
+      <Seal />
+    </div>
+  );
+}
+
 /** White header card: logo, crest, institution name with tag lines, seal and shelf. */
 export function BrandHeader() {
   return (

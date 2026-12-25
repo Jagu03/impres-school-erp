@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, tokenStore } from '../api.js';
+import { api, phoneSignIn, tokenStore } from '../api.js';
 import { fmtDate } from '../format.js';
 
 /*
@@ -25,7 +25,7 @@ export function AmcLock() {
       else setLock(null);           // on the sign-in page: let the user try signing in again
     } catch { /* still refused: the lock stays */ } finally { setChecking(false); }
   }
-  function signOut() { tokenStore.clear(); window.location.href = '/login'; }
+  function signOut() { phoneSignIn.end(); tokenStore.clear(); window.location.href = '/login'; }
 
   return (
     <div className="amc-lock" role="alertdialog" aria-modal="true" aria-labelledby="amc-title" aria-describedby="amc-text">

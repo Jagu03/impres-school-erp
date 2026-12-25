@@ -36,6 +36,24 @@ public class SessionGuard(IMemoryCache cache)
         });
 
     public void Forget(string school, short userId) => cache.Remove(Key(school, userId));
+
+    private static string DeviceKey(string school, long id) => $"device:{school.ToUpperInvariant()}:{id}";
+
+    /// <summary>Is this phone still signed in? Also notes that its newest pass arrived.</summary>
+    public async Task<bool> DeviceOpenAsync(string school, long deviceId, int gen, SchoolDb db)
+    {
+        var d = await cache.GetOrCreateAsync(DeviceKey(school, deviceId), async e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(20);
+            var row = await db.FetchOneAsync<PhoneDevice>("HR.FetchDevice", new { DeviceId = deviceId });
+            if (row is { IsOpen: true, Confirmed: false } && row.Gen == gen)
+                await db.MergeAsync("HR.MergeDeviceConfirm", new Dapper.DynamicParameters(new { DeviceId = deviceId, Gen = gen }));
+            return row;
+        });
+        return d is { IsOpen: true, IsExpired: false };
+    }
+
+    public void ForgetDevice(string school, long deviceId) => cache.Remove(DeviceKey(school, deviceId));
 }
 
 /// <summary>
@@ -49,7 +67,9 @@ public class SessionMiddleware(RequestDelegate next)
         if (tenant.School is { } school && tenant.ConnectionString is { } cs)
         {
             var s = await guard.GetAsync(school.SchoolCode, http.User.UserId(), new SchoolDb(cs));
-            if (s is null || !s.IsActive || http.User.LoginId() <= s.MinLoginId)
+            var phoneOpen = http.User.DeviceId() is not { } device
+                || await guard.DeviceOpenAsync(school.SchoolCode, device, int.TryParse(http.User.FindFirst(ErpClaims.DeviceGen)?.Value, out var g) ? g : 0, new SchoolDb(cs));
+            if (s is null || !s.IsActive || http.User.LoginId() <= s.MinLoginId || !phoneOpen)
             {
                 http.Response.StatusCode = StatusCodes.Status401Unauthorized;
                 await http.Response.WriteAsJsonAsync(new { message = "You were signed out. Please sign in again." });

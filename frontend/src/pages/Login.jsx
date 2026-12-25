@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { useAuth } from '../auth.jsx';
-import { errorText } from '../api.js';
+import { errorText, isPhone } from '../api.js';
 import { Flash, notify } from '../components/alerts.jsx';
 
 const WRONG = 'The School Code, Username, or Password is incorrect.';
@@ -35,6 +35,7 @@ export default function Login({ module = null }) {
     password: '',
   });
   const [remember, setRemember] = useState(remembered);
+  const [keep, setKeep] = useState(() => localStorage.getItem('erp.keepPhone') !== '0');   // phones only
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
   const [error, setError] = useState('');
@@ -89,11 +90,12 @@ export default function Login({ module = null }) {
       if (first) { formRef.current?.querySelector(`#${first}`)?.focus(); return; }
     } else if (!recovery && code.replace(/\s/g, '').length !== 6) { setError('Enter the 6-digit code.'); return; }
     setBusy(true);
+    try { sessionStorage.removeItem('erp.student'); } catch { /* private mode */ }
     setPortalKey(module?.key ?? '');   // the module whose menu is shown after sign-in ('' = all)
     try {
-      if (step) await loginOtp(step.ticket, code);
+      if (step) await loginOtp(step.ticket, code, keep);
       else {
-        const next = await login(form.schoolCode.trim(), form.userName.trim(), form.password);
+        const next = await login(form.schoolCode.trim(), form.userName.trim(), form.password, keep);
         if (next) { setStep(next); setCode(''); setForm((f) => ({ ...f, password: '' })); return; }
       }
       localStorage.setItem(REMEMBER, remember ? '1' : '0');
@@ -161,6 +163,7 @@ export default function Login({ module = null }) {
           <Link to="/forgot-password" className="small">Forgot password?</Link>
         </div>
 
+        {isPhone && <label className="login-check login-keep"><input type="checkbox" checked={keep} onChange={(e) => { setKeep(e.target.checked); localStorage.setItem('erp.keepPhone', e.target.checked ? '1' : '0'); }} /> Keep me signed in on this phone</label>}
         <button className="login-submit" disabled={busy || wait > 0}>
           {busy ? <><span className="spinner" aria-hidden="true" /> Signing in…</> : wait > 0 ? `Try again in ${wait} s` : <>Sign In <span className="gbs-arrow">{ARROW}</span></>}
         </button>

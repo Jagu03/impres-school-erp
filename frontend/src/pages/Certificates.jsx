@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorText } from '../api.js';
 import { useAuth } from '../auth.jsx';
 import { Flash, ask, toast, warn } from '../components/alerts.jsx';
@@ -7,6 +7,7 @@ import Drawer from '../components/Drawer.jsx';
 import { useSchoolProfile } from '../components/schoolProfile.jsx';
 import { buildCertificatePdf, downloadBytes } from '../components/letterPdf.js';
 import { fmtDate, isoDate } from '../format.js';
+import { useMore } from './ApplicationBoard.jsx';
 
 const TYPES = { Bonafide: ['📃', 'Bonafide', 'Proof that the student studies here (bank, passport, scholarship, bus pass)'], Conduct: ['🌟', 'Conduct', 'Character and conduct of the student'], Study: ['📖', 'Study', 'The class and year the student studies / studied'] };
 
@@ -41,7 +42,8 @@ export default function Certificates({ rights }) {
   const load = useCallback(() => api.get('/certificates').then((r) => { setRows(r.data); return r.data; }).catch((e) => setError(errorText(e))), []);
   useEffect(() => { load(); }, [load]);
   const all = rows ?? [];
-  const list = all.filter((r) => (!type || r.certificateType === type) && (!q.trim() || `${r.studentName} ${r.certificateNo} ${r.admissionNo} ${r.className}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const list = useMemo(() => (rows ?? []).filter((r) => (!type || r.certificateType === type) && (!q.trim() || `${r.studentName} ${r.certificateNo} ${r.admissionNo} ${r.className}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, type, q]);
+  const [shown, more] = useMore(list);
 
   async function print(r) {
     try { downloadBytes(await buildCertificatePdf({ c: r, letterhead: { schoolName: session.school.schoolName, ...(profile ?? {}) } }), `${r.certificateType}-${r.studentName.replace(/\W+/g, '-')}.pdf`); }
@@ -69,25 +71,36 @@ export default function Certificates({ rights }) {
   }
 
   return (
-    <div className="spw">
-      <div className="page-head"><h2>Certificates</h2><div className="spacer" /><input className="search" placeholder="Student, number, class…" value={q} onChange={(e) => setQ(e.target.value)} />
-        {rights.canAdd && <button type="button" className="btn primary" onClick={() => setForm({ type: 'Bonafide', student: null, purpose: '', conduct: 'Good', issueDate: isoDate() })}>+ Issue certificate</button>}</div>
+    <div className="hsa sf">
+      <header className="hsa-head">
+        <div><h2>Certificates</h2><p>Press <b>Issue certificate</b>, choose the student and the purpose. The PDF is ready at once.</p></div>
+        {rights.canAdd && <button type="button" className="btn primary" onClick={() => setForm({ type: 'Bonafide', student: null, purpose: '', conduct: 'Good', issueDate: isoDate() })}>+ Issue certificate</button>}
+      </header>
       <Flash error={error} />
-      <div className="hw-tiles">
-        <button type="button" className={`hw-tile ${type === '' ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => setType('')}><b>{all.length}</b><span>All issued</span></button>
-        {Object.entries(TYPES).map(([k, [i, l]]) => <button key={k} type="button" className={`hw-tile ${type === k ? 'on' : ''}`} style={{ '--c': '#7b4fc4' }} onClick={() => setType(k)}><b>{all.filter((r) => r.certificateType === k).length}</b><span>{i} {l}</span></button>)}
+      <section className="hsa-summary">
+        <div className="hsa-cards sf-four">
+          <button type="button" className={`hsa-card t-pri ${type === '' ? 'on' : ''}`} aria-pressed={type === ''} onClick={() => setType('')}><b>{all.length}</b><span>All certificates</span></button>
+          {Object.entries(TYPES).map(([k, [i, l]], n) => <button key={k} type="button" className={`hsa-card ${['t-info', 't-warn', 't-ok'][n]} ${type === k ? 'on' : ''}`} aria-pressed={type === k} onClick={() => setType(type === k ? '' : k)}><b>{all.filter((r) => r.certificateType === k).length}</b><span>{i} {l}</span></button>)}
+        </div>
+      </section>
+      <div className="hsa-tools">
+        <input className="search" placeholder="Student, number, class…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a certificate" />
+        {(type || q) && <span className="muted small">{list.length} shown · <button type="button" className="link-btn" onClick={() => { setType(''); setQ(''); }}>Show all</button></span>}
       </div>
-      <div className="ad-list">
-        {list.map((r) => (
-          <article key={r.certificateIssueId} className={`ad-row ${r.isActive ? '' : 'off'}`}>
-            <span className="se-av" aria-hidden="true">{TYPES[r.certificateType][0]}</span>
-            <div className="ad-who"><b>{r.studentName}</b><span className="muted small">{r.certificateNo} · {r.className} · {r.admissionNo}</span></div>
-            <div className="ad-info small"><span>{r.purpose}</span><span className="muted">{fmtDate(r.issueDate)} · {r.issuedByName}</span>{!r.isActive && <span className="bad">Cancelled: {r.cancelReason}</span>}</div>
-            <div className="ad-acts">{r.isActive && <><button type="button" className="btn small" onClick={() => print(r)}>PDF</button>{rights.canDelete && <button type="button" className="btn small danger" onClick={() => cancel(r)}>Cancel</button>}</>}</div>
-          </article>
+      <section className="hsa-room sf-cols sf-cert">
+        {shown.map((r) => (
+          <div key={r.certificateIssueId} className={`hsa-row ${r.isActive ? '' : 'is-absent'}`}>
+            <div className="sf-who"><span className="sf-ico" aria-hidden="true">{TYPES[r.certificateType][0]}</span><div className="hsa-who"><b>{r.studentName}</b><span>{r.className} · {r.admissionNo}</span></div></div>
+            <div className="sf-cell"><b>{TYPES[r.certificateType][1]}</b><span>{r.certificateNo}</span></div>
+            <div className="sf-cell"><span>{r.purpose}</span>{!r.isActive && <span className="fee-bad">Cancelled: {r.cancelReason}</span>}</div>
+            <div className="sf-cell"><span>{fmtDate(r.issueDate)}</span><span>by {r.issuedByName}</span></div>
+            <div className="sf-acts">{r.isActive && <><button type="button" className="btn small primary" onClick={() => print(r)}>PDF</button>{rights.canDelete && <button type="button" className="btn small danger" onClick={() => cancel(r)}>Cancel</button>}</>}</div>
+          </div>
         ))}
-        {rows && list.length === 0 && <div className="card mp-empty"><div className="mp-empty-ico">📃</div><b>No certificates here</b></div>}
-      </div>
+        {!rows && !error && <p className="muted center sf-none">Loading…</p>}
+        {rows && list.length === 0 && <p className="muted center sf-none">{all.length ? 'No certificate matches.' : 'No certificates issued yet.'}</p>}
+      </section>
+      {more}
       {form && <Drawer kicker="Certificates" title="Issue certificate" onClose={() => setForm(null)} onSubmit={issue}
         footer={<><div className="spacer" /><button type="button" className="btn" onClick={() => setForm(null)}>Cancel</button><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Issue and download PDF'}</button></>}>
         <div className="lv-pick">{Object.entries(TYPES).map(([k, [i, l, d]]) => <button key={k} type="button" className={`lv-pick-btn ${form.type === k ? 'on' : ''}`} onClick={() => setForm({ ...form, type: k })}><span aria-hidden="true">{i}</span><b>{l}</b><span className="muted small">{d}</span></button>)}</div>

@@ -12,6 +12,7 @@ public record SpecialClassRequest(int SpecialClassId, List<int>? Sections, DateO
     int? SubjectId, int? StaffId, int? RoomId, string? Notes, bool OnHoliday, bool NotifyParents);
 public record SpecialClassCancelRequest(string? Reason);
 public record ClassNoticeSettingRequest(bool ClassOn, bool ChangeOn);
+public record SchoolNoticeSettingRequest(bool DayAbsentOn, bool BusOn, bool HomeworkOn, bool CircularOn, bool LeaveReplyOn, bool FeesOn);
 
 /// <summary>
 /// Special classes and urgent class arrangements (SPECIAL_CLASS), with notices to parents in the student login.
@@ -62,6 +63,14 @@ public class SpecialClassController(SchoolDb db, RightsService rights) : Control
         var extra = await db.FetchOneAsync("SchoolAcad.FetchClassNoticeSetting");
         return Ok(new { classOn = extra?["ClassOn"] ?? true, changeOn = extra?["ChangeOn"] ?? true, startFrom = s?["StartFrom"] });
     }
+
+    /// <summary>The other school notices to parents: absent, bus, homework, circulars, leave replies, fees (46_ParentNotices.sql).</summary>
+    [HttpGet("school-notice-settings"), ScreenRight(Screen, Right = RightType.View)]
+    public async Task<IActionResult> SchoolNoticeSettings() => Ok(await db.FetchOneAsync("SchoolAcad.FetchParentNoticeSetting"));
+
+    [HttpPut("school-notice-settings"), ScreenRight(Screen, Right = RightType.Edit)]
+    public async Task<IActionResult> SaveSchoolNoticeSettings(SchoolNoticeSettingRequest req)
+        => Done(await db.MergeAsync("SchoolAcad.MergeParentNoticeSetting", new DynamicParameters(new { req.DayAbsentOn, req.BusOn, req.HomeworkOn, req.CircularOn, req.LeaveReplyOn, req.FeesOn, CreatedUserId = User.UserId() })));
 
     [HttpPut("notice-settings"), ScreenRight(Screen, Right = RightType.Edit)]
     public async Task<IActionResult> SaveNoticeSettings(ClassNoticeSettingRequest req)

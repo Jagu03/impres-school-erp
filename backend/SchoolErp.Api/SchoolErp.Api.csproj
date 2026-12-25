@@ -34,6 +34,7 @@
     <Content Update="appsettings.Email.local.json" CopyToPublishDirectory="Never" />
     <!-- the Claude API key of a development PC: never packed for a server -->
     <Content Update="appsettings.Assistant.local.json" CopyToPublishDirectory="Never" />
+    <Content Update="appsettings.Push.local.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

@@ -2,6 +2,7 @@ import { iconFor } from '../icons.js';
 import { DeleteDrawer, DeletedLog } from './ClassDelete.jsx';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorText } from '../api.js';
+import { useAuth } from '../auth.jsx';
 import { GridTable, TypeBadge, YesNo, YesNoToggle, toneFor, useGrid, EditBtn, DeleteBtn, SmartCell } from './ui.jsx';
 import { Flash, confirm, warn } from './alerts.jsx';
 import { focusFirstError, tidy, validate } from './validation.js';
@@ -211,7 +212,11 @@ function RecordCard({ row, fields, lookups, config, canEdit, onEdit, onDelete })
  * Layout: summary tiles (total / active / inactive) and status chips, cards or table (remembered per screen),
  * and the add / edit form in a side panel (Esc or Cancel closes it; unsaved changes are confirmed).
  */
-export default function MasterPage({ config, rights }) {
+export default function MasterPage({ config: base, rights }) {
+  const { session } = useAuth();
+  // "reader": the wording a student / parent sees; the staff notes and the Active / Inactive tiles are left out
+  const reader = session?.user.role === 'Student' ? base.reader : null;
+  const config = useMemo(() => (reader ? { ...base, ...reader } : base), [base, reader]);
   const endpoint = `/data/${config.screen}`;
   const [rows, setRows] = useState([]);
   const [editing, setEditing] = useState(null);
@@ -418,7 +423,7 @@ export default function MasterPage({ config, rights }) {
         <config.renderList rows={grid.filtered} allRows={rows} loaded={loaded} rights={rights} onEdit={openEdit} onDelete={canDelete ? setDeleting : null} toolbar={grid.toolbar} />
       ) : (
         <>
-          {hasActive && total > 0 && (
+          {hasActive && total > 0 && !reader && (
             <div className="hw-tiles mp-tiles">
               <button type="button" className={`hw-tile ${status === 'all' ? 'on' : ''}`} style={{ '--c': '#2457c5' }} onClick={() => setStatus('all')}><b>{total}</b><span>All records</span></button>
               <button type="button" className={`hw-tile ${status === 'active' ? 'on' : ''}`} style={{ '--c': '#1f8a4c' }} onClick={() => setStatus('active')}><b>{active}</b><span>Active</span></button>
